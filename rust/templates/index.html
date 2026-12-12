@@ -1,0 +1,1257 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IPTV 直播</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: #0b0f14; color: #e5e7eb;
+    font: 14px/1.5 -apple-system, "Segoe UI", "Microsoft YaHei", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  header {
+    height: 54px; padding: 0 18px; display: flex; align-items: center; gap: 14px;
+    background: #0f1720; border-bottom: 1px solid #1b2530;
+  }
+  header h1 { font-size: 16px; font-weight: 600; margin: 0; }
+  header .spacer { flex: 1; }
+  header a { color: #93c5fd; text-decoration: none; font-size: 13px; }
+  header a:hover { text-decoration: underline; }
+  header .overseas {
+    padding: 5px 12px; border-radius: 999px; border: 1px solid #26364d;
+    background: #111a24; color: #93c5fd; font-size: 12px; cursor: pointer;
+    font-family: inherit; white-space: nowrap;
+  }
+  header .overseas:hover { border-color: #3b82f6; }
+  header .overseas.on { background: #113222; border-color: #1f6f3f; color: #6ee7a8; }
+  .chan-lock {
+    font-size: 10.5px; color: #f0b429; border: 1px solid #4a3a12;
+    background: #2a2109; border-radius: 4px; padding: 1px 5px; white-space: nowrap;
+  }
+  .overseas-mask {
+    position: fixed; inset: 0; background: rgba(3, 7, 12, .72);
+    display: flex; align-items: center; justify-content: center; z-index: 60;
+  }
+  .overseas-mask[hidden] { display: none; }
+  .overseas-dialog {
+    width: 320px; max-width: calc(100vw - 40px); background: #111c2e; color: #e2e8f0;
+    border: 1px solid #26364d; border-radius: 12px; padding: 20px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, .5);
+  }
+  .overseas-dialog h3 { margin: 0 0 6px; font-size: 15px; color: #f8fafc; }
+  .overseas-dialog p { margin: 0 0 14px; font-size: 12.5px; color: #93a4bb; }
+  .overseas-dialog input {
+    width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid #26364d;
+    background: #0b1524; color: #e2e8f0; font-family: inherit; font-size: 13px; outline: none;
+  }
+  .overseas-dialog input:focus { border-color: #3b82f6; }
+  .overseas-dialog .overseas-err { color: #f87171; min-height: 18px; margin: 8px 0 0; font-size: 12px; }
+  .overseas-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 12px; }
+  .overseas-actions button {
+    padding: 8px 16px; border-radius: 8px; border: 0; cursor: pointer;
+    font-family: inherit; font-size: 13px;
+  }
+  .overseas-actions #overseasOk { background: #2563eb; color: #fff; }
+  .overseas-actions #overseasOk:disabled { background: #475569; cursor: wait; }
+  .overseas-actions #overseasCancel { background: #1f2b3f; color: #cbd5e1; }
+  .layout { display: flex; height: calc(100vh - 54px); min-height: 480px; }
+  .sidebar {
+    width: 430px; min-width: 360px; border-right: 1px solid #1b2530;
+    display: flex; background: #0d141c;
+  }
+  .group-pane {
+    width: 138px; min-width: 110px; border-right: 1px solid #151f29;
+    display: flex; flex-direction: column; background: #0a1118;
+  }
+  .pane-head {
+    padding: 12px 12px 8px; font-size: 11.5px; color: #64748b;
+    letter-spacing: .04em; user-select: none; white-space: nowrap;
+    border-bottom: 1px solid #151f29;
+  }
+  .group-list { flex: 1; overflow-y: auto; padding: 6px 0; }
+  .group-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    width: 100%; padding: 9px 10px; border: 0; background: transparent;
+    color: #cbd5e1; font-size: 12.5px; text-align: left; cursor: pointer;
+    border-left: 3px solid transparent;
+  }
+  .group-item:hover { background: #111a24; }
+  .group-item.active { background: #12233d; color: #fff; border-left-color: #3b82f6; }
+  .group-item .gname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .group-item .gcount { color: #64748b; font-size: 11px; white-space: nowrap; }
+  .group-item.active .gcount { color: #93c5fd; }
+  .channel-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .sidebar-head { padding: 12px 12px 8px; border-bottom: 1px solid #151f29; }
+  .sidebar-head input {
+    width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid #24303c;
+    background: #0b1118; color: #e5e7eb; font-size: 13px; outline: none;
+  }
+  .sidebar-head input:focus { border-color: #2563eb; }
+  .sidebar-meta { color: #7c8b9c; font-size: 12px; margin-top: 8px; display: flex; justify-content: space-between; }
+  .sidebar-meta button {
+    background: none; border: 0; color: #60a5fa; cursor: pointer; font-size: 12px; padding: 0;
+  }
+  .channel-list { flex: 1; overflow-y: auto; padding: 6px 0; }
+  .channel {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    width: 100%; padding: 11px 14px; border: 0; background: transparent;
+    color: #cbd5e1; font-size: 13.5px; text-align: left; cursor: pointer;
+    border-left: 3px solid transparent;
+  }
+  .channel:hover { background: #111a24; }
+  .channel.active { background: #12233d; color: #fff; border-left-color: #3b82f6; }
+  .channel-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .no-result { color: #64748b; text-align: center; padding: 30px 10px; margin: 0; }
+  .group-title {
+    padding: 12px 14px 4px; font-size: 11.5px; color: #64748b;
+    letter-spacing: .04em; user-select: none;
+  }
+  .player-pane { flex: 1; padding: 20px; display: flex; flex-direction: column; min-width: 0; }
+  .player-title { font-size: 16px; font-weight: 600; margin: 0 0 12px; color: #f1f5f9; min-height: 24px; }
+  .video-wrap {
+    position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000;
+    border-radius: 10px; overflow: hidden; border: 1px solid #1b2530;
+  }
+  #player { width: 100%; height: 100%; background: #000; }
+  #player video { width: 100%; height: 100%; display: block; background: #000; }
+  #player .art-video-player { width: 100%; height: 100%; }
+  #player .art-video-player .art-video { height: 100%; }
+  .source-switch { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .source-switch:empty { display: none; }
+  .source-btn {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 7px 12px; border-radius: 8px; border: 1px solid #24303c;
+    background: #0f1720; color: #cbd5e1; font-size: 12.5px; cursor: pointer;
+    font-family: inherit;
+  }
+  .source-btn:hover { background: #111a24; border-color: #334155; }
+  .source-btn.active { background: #12233d; border-color: #3b82f6; color: #fff; }
+  .source-btn .res { color: #64748b; font-size: 11.5px; }
+  .source-btn.active .res { color: #93c5fd; }
+  .quality-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+  .quality-switch:empty { display: none; }
+  .quality-switch .qlabel { font-size: 12px; color: #64748b; }
+  .quality-switch .qbtn { padding: 5px 10px; font-size: 12px; }
+  .player-foot { display: flex; align-items: flex-start; gap: 12px; margin-top: 12px; }
+  .player-status { flex: 1; font-size: 13px; color: #94a3b8; min-height: 20px; }
+  .player-status.err { color: #f87171; }
+  .speed-meter {
+    font-size: 12.5px; color: #93c5fd; white-space: nowrap;
+    font-variant-numeric: tabular-nums; padding-top: 1px;
+  }
+  .empty-tip { margin-top: 16px; color: #64748b; font-size: 13px; }
+  .empty-tip a { color: #60a5fa; text-decoration: none; }
+  .empty-tip a:hover { text-decoration: underline; }
+  @media (max-width: 780px) {
+    .layout { flex-direction: column; height: auto; }
+    .sidebar { width: 100%; max-height: 42vh; border-right: 0; border-bottom: 1px solid #1b2530; }
+    .group-pane { width: 112px; min-width: 92px; }
+    .player-pane { padding: 14px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>IPTV 直播</h1>
+  <div class="spacer"></div>
+  <button type="button" class="overseas" id="overseasBtn" title="需要代理播放的分类要先输入密码">海外模式</button>
+  <a href="manage.php">列表管理</a>
+  <a href="available.php">可用频道管理</a>
+  <a href="proxy.php">代理设置</a>
+  <a href="list.php">合并列表</a>
+</header>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="group-pane">
+      <div class="pane-head">分类</div>
+      <div class="group-list" id="groupList"></div>
+    </div>
+    <div class="channel-pane">
+      <div class="sidebar-head">
+        <input type="search" id="searchInput" placeholder="搜索频道…" autocomplete="off">
+        <div class="sidebar-meta">
+          <span id="countEl">共 {{ channel_count }} 个频道</span>
+          <button type="button" id="refreshBtn">刷新</button>
+        </div>
+      </div>
+      <div class="channel-list" id="channelList"></div>
+    </div>
+  </aside>
+  <main class="player-pane">
+    <h2 class="player-title" id="playerTitle">请选择左侧频道</h2>
+    <div class="video-wrap">
+      <div id="player"></div>
+    </div>
+    <div class="source-switch" id="sourceSwitch"></div>
+    <div class="quality-switch" id="qualitySwitch"></div>
+    <div class="player-foot">
+      <div class="player-status" id="status"></div>
+      <div class="speed-meter" id="speedMeter" title="当前播放下载速度">— KB/s</div>
+    </div>
+{% if channels_empty %}
+    <p class="empty-tip">还没有可用频道。请到 <a href="manage.php">列表管理</a> 上传地址文件并检查，可用地址会写入 SQLite 可用频道库。</p>
+{% endif %}
+  </main>
+</div>
+
+<div class="overseas-mask" id="overseasMask" hidden>
+  <div class="overseas-dialog" role="dialog" aria-modal="true" aria-labelledby="overseasTitle">
+    <h3 id="overseasTitle">开启海外模式</h3>
+    <p>该分类需要通过代理服务器播放，请输入密码解锁。</p>
+    <input type="password" id="overseasPass" placeholder="请输入密码" autocomplete="off">
+    <p class="overseas-err" id="overseasErr"></p>
+    <div class="overseas-actions">
+      <button type="button" id="overseasCancel">取消</button>
+      <button type="button" id="overseasOk">解锁</button>
+    </div>
+  </div>
+</div>
+
+{% if has_local_hls %}
+<script src="assets/hls.min.js"></script>
+{% else %}
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
+{% endif %}
+{% if has_local_mpegts %}
+<script src="assets/mpegts.min.js"></script>
+{% else %}
+<script src="https://unpkg.com/mpegts.js/dist/mpegts.js"></script>
+{% endif %}
+{% if has_local_art %}
+<script src="assets/artplayer.min.js"></script>
+{% else %}
+<script src="https://unpkg.com/artplayer@5.2.5/dist/artplayer.js"></script>
+{% endif %}
+<script>
+(function () {
+  var CHANNELS = {{ channels_json|safe }};
+  var PROXY_READY = {{ proxy_ready }};
+  var listEl = document.getElementById('channelList');
+  var groupList = document.getElementById('groupList');
+  var searchInput = document.getElementById('searchInput');
+  var countEl = document.getElementById('countEl');
+  var titleEl = document.getElementById('playerTitle');
+  var playerBox = document.getElementById('player');
+  var sourceSwitch = document.getElementById('sourceSwitch');
+  var qualityEl = document.getElementById('qualitySwitch');
+  var statusEl = document.getElementById('status');
+  var speedEl = document.getElementById('speedMeter');
+  var refreshBtn = document.getElementById('refreshBtn');
+  var overseasBtn = document.getElementById('overseasBtn');
+  var overseasMask = document.getElementById('overseasMask');
+  var overseasPass = document.getElementById('overseasPass');
+  var overseasErr = document.getElementById('overseasErr');
+  var overseasOk = document.getElementById('overseasOk');
+  var overseasCancel = document.getElementById('overseasCancel');
+
+  /* 海外模式：勾了代理的分类必须解锁后才能经代理播放（服务端同样校验） */
+  var OVERSEAS = false;
+  var overseasPending = null;
+
+  var activeIndex = -1;
+  var activeGroup = null; // null = 全部
+  var currentUrlIndex = 0;
+  var playToken = 0;
+  var art = null;
+  var nativeVideo = null;
+  var nativeHls = null;
+  var currentHls = null;
+
+  /* 直连长时间无内容时自动改走代理重试 */
+  var PROXY_RETRY_MS = 15000;
+  var proxyRetryTimer = null;
+
+  /* 针对慢速 / 高延迟直播地址的缓冲与超时配置。
+     备注：检测只测首字节，高码率源（如 8 Mbps、10 秒分片）起播仍需下载一个分片，
+     因此降低起播需缓冲的分片数，减少等待与预缓冲占用。 */
+  var HLS_CONFIG = {
+    enableWorker: true,
+    lowLatencyMode: false,
+    /* 不选取超过播放器实际显示尺寸的码率：窗口小时自动用低档，减轻带宽压力 */
+    capLevelToPlayerSize: true,
+    backBufferLength: 30,
+    maxBufferLength: 30,
+    maxMaxBufferLength: 120,
+    maxBufferSize: 30 * 1000 * 1000,
+    maxBufferHole: 0.5,
+    liveSyncDurationCount: 3,
+    liveMaxLatencyDurationCount: 10,
+    maxLiveSyncPlaybackRate: 1.5,
+    manifestLoadingTimeOut: 20000,
+    manifestLoadingMaxRetry: 6,
+    manifestLoadingRetryDelay: 1000,
+    manifestLoadingMaxRetryTimeout: 64000,
+    levelLoadingTimeOut: 20000,
+    levelLoadingMaxRetry: 6,
+    levelLoadingRetryDelay: 1000,
+    levelLoadingMaxRetryTimeout: 64000,
+    fragLoadingTimeOut: 30000,
+    fragLoadingMaxRetry: 8,
+    fragLoadingRetryDelay: 1000,
+    fragLoadingMaxRetryTimeout: 64000,
+    abrEwmaDefaultEstimate: 500000,
+    startLevel: -1
+  };
+
+  function setStatus(text, isError) {
+    statusEl.textContent = text || '';
+    statusEl.className = 'player-status' + (isError ? ' err' : '');
+  }
+
+  /* ---------- 播放速度（KB/s）：显示在播放器底部 ---------- */
+  var speedSamples = [];
+  var speedHlsActive = false;
+  var speedWindowStart = 0;
+
+  function updateSpeedText(kbps) {
+    if (!speedEl) return;
+    if (kbps === null || typeof kbps === 'undefined' || !isFinite(kbps) || kbps < 0) {
+      speedEl.textContent = '— KB/s';
+      return;
+    }
+    speedEl.textContent = kbps.toFixed(1) + ' KB/s';
+  }
+
+  function resetSpeedMeter() {
+    speedSamples = [];
+    speedHlsActive = false;
+    speedWindowStart = performance.now();
+    updateSpeedText(null);
+  }
+
+  /* hls.js：按分片下载字节数 / 耗时计算，最近 5 个分片做平滑 */
+  function recordFragSpeed(frag) {
+    var st = frag && frag.stats;
+    if (!st || !st.loaded) return;
+    var start = st.loading && st.loading.start;
+    var end = st.loading && st.loading.end;
+    if (!start || !end || end <= start) return;
+    var kbps = st.loaded / 1024 / ((end - start) / 1000);
+    speedSamples.push(kbps);
+    if (speedSamples.length > 5) speedSamples.shift();
+    var sum = 0;
+    for (var i = 0; i < speedSamples.length; i++) sum += speedSamples[i];
+    updateSpeedText(sum / speedSamples.length);
+  }
+
+  function isMediaRequest(name) {
+    if (/proxy_stream\.php|relay_stream\.php/.test(name)) return true;
+    return /\.(m3u8|ts|m4s|mp4|m4v|flv|webm|mkv|aac|m4a|mp3|ogg|key)(\?|#|$)/i.test(name);
+  }
+
+  /* 原生 <video>（mp4/flv 等）：按资源计时统计最近 3 秒的下载量 */
+  function pollNativeSpeed() {
+    if (speedHlsActive) return;
+    var v = (art && art.video) || nativeVideo;
+    if (!v || v.paused) return;
+    var now = performance.now();
+    var bytes = 0;
+    var entries = performance.getEntriesByType('resource') || [];
+    for (var i = 0; i < entries.length; i++) {
+      var e = entries[i];
+      if (!e.responseEnd || e.responseEnd < speedWindowStart || e.responseEnd < now - 3000) continue;
+      if (!isMediaRequest(e.name)) continue;
+      bytes += e.transferSize || e.encodedBodySize || 0;
+    }
+    if (bytes > 0) updateSpeedText(bytes / 1024 / 3);
+  }
+
+  setInterval(pollNativeSpeed, 1000);
+
+  function clearProxyRetry() {
+    if (proxyRetryTimer) {
+      clearTimeout(proxyRetryTimer);
+      proxyRetryTimer = null;
+    }
+  }
+
+  /* 播放器顶部标题：经代理播放时在频道名后显示 [代理] */
+  function setPlayerTitle(ch, viaProxy) {
+    titleEl.textContent = displayName(ch.name) + (viaProxy ? ' [代理]' : '');
+  }
+
+  function markMediaReady(token) {
+    if (token === playToken) clearProxyRetry();
+  }
+
+  function destroyPlayer() {
+    clearProxyRetry();
+    var videoEl = (art && art.video) || nativeVideo;
+    if (!videoEl && playerBox) videoEl = playerBox.querySelector('video');
+    if (nativeHls) {
+      try { nativeHls.destroy(); } catch (e) {}
+      nativeHls = null;
+    }
+    nativeVideo = null;
+    if (art) {
+      try { art.destroy(false); } catch (e) {}
+      art = null;
+    }
+    /* 旧 <video> 移出 DOM 后部分浏览器仍会继续播放声音，必须显式停止并清空源 */
+    if (videoEl) {
+      try { videoEl.pause(); } catch (e) {}
+      try {
+        videoEl.removeAttribute('src');
+        videoEl.srcObject = null;
+        videoEl.load();
+      } catch (e) {}
+    }
+    if (playerBox) playerBox.innerHTML = '';
+    clearQuality();
+    resetSpeedMeter();
+  }
+
+  /* 是否按 HLS(m3u8) 处理：扩展名为 m3u8，或地址看起来不是普通视频文件 */
+  function looksLikeHls(url) {
+    if (/\.m3u8(\?|#|$)/i.test(url)) return true;
+    return !/\.(mp4|m4v|webm|mkv|flv|ts|mp3|aac|m4a|ogg)(\?|#|$)/i.test(url);
+  }
+
+  /* 缓冲状态：waiting / stalled 时提示，playing 后清除 */
+  function watchBuffering(v, token) {
+    v.addEventListener('waiting', function () {
+      if (token === playToken) setStatus('缓冲中…（慢速地址可能需要等待）');
+    });
+    v.addEventListener('stalled', function () {
+      if (token === playToken) setStatus('缓冲中…（正在等待数据）');
+    });
+    v.addEventListener('canplay', function () {
+      if (token === playToken) {
+        markMediaReady(token);
+        if (v.paused) setStatus('已缓冲，点击播放');
+      }
+    });
+    v.addEventListener('playing', function () {
+      if (token === playToken) {
+        markMediaReady(token);
+        setStatus('');
+      }
+    });
+  }
+
+  /* ---------------- 清晰度切换（仅多码率 HLS 源可用） ----------------
+     源站提供 master playlist 的多个 BANDWIDTH/RESOLUTION 档位时，这里生成
+     「自动 / 540p / 720p / 1080p…」按钮；单码率源没有可降的档位，不显示。
+     网络慢时选择低档可以直接减少每秒字节数，避免持续缓冲。 */
+  function clearQuality() {
+    qualityEl.innerHTML = '';
+    currentHls = null;
+  }
+
+  function hlsLevelLabel(lv, idx) {
+    if (lv && lv.height) return lv.height + 'p';
+    if (lv && lv.width) return lv.width + 'x' + (lv.height || '?');
+    var kbps = Math.round(((lv && lv.bitrate) || 0) / 1000);
+    return kbps ? kbps + 'K' : '档' + (idx + 1);
+  }
+
+  function updateQualityActive(hls) {
+    if (!qualityEl || !hls) return;
+    /* 自动模式下 currentLevel 会等于当前 ABR 选中的档位，用单独标记区分「自动」 */
+    var isAuto = hls.__qualityAuto !== false;
+    var actual = hls.loadLevel;
+    var nodes = qualityEl.querySelectorAll('.qbtn[data-level]');
+    for (var i = 0; i < nodes.length; i++) {
+      var on = !isAuto && String(actual) === nodes[i].getAttribute('data-level');
+      nodes[i].className = 'source-btn qbtn' + (on ? ' active' : '');
+    }
+    var auto = qualityEl.querySelector('.qbtn.auto');
+    if (auto) {
+      auto.className = 'source-btn qbtn auto' + (isAuto ? ' active' : '');
+      var res = auto.querySelector('.res');
+      if (res) {
+        var lv = isAuto ? hls.levels[actual] : null;
+        res.textContent = lv ? ' ' + hlsLevelLabel(lv, actual) : '';
+      }
+    }
+  }
+
+  function renderQuality(hls, token) {
+    clearQuality();
+    if (!hls || !hls.levels || hls.levels.length < 2) return;
+    currentHls = hls;
+    hls.__qualityAuto = true;
+
+    var label = document.createElement('span');
+    label.className = 'qlabel';
+    label.textContent = '清晰度';
+    qualityEl.appendChild(label);
+
+    var list = hls.levels.map(function (lv, i) {
+      return { i: i, label: hlsLevelLabel(lv, i), bitrate: lv.bitrate || 0 };
+    }).sort(function (a, b) { return a.bitrate - b.bitrate; });
+
+    var auto = document.createElement('button');
+    auto.type = 'button';
+    auto.className = 'source-btn qbtn auto';
+    var autoText = document.createElement('span');
+    autoText.textContent = '自动';
+    auto.appendChild(autoText);
+    var autoRes = document.createElement('span');
+    autoRes.className = 'res';
+    auto.appendChild(autoRes);
+    auto.title = '根据带宽自动选择清晰度';
+    auto.addEventListener('click', function () {
+      if (token !== playToken) return;
+      hls.__qualityAuto = true;
+      hls.currentLevel = -1;
+      setStatus('已切换为自动清晰度');
+      updateQualityActive(hls);
+    });
+    qualityEl.appendChild(auto);
+
+    for (var i = 0; i < list.length; i++) {
+      (function (item) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'source-btn qbtn';
+        btn.setAttribute('data-level', String(item.i));
+        btn.textContent = item.label;
+        btn.title = item.label + (item.bitrate
+          ? ' · ' + Math.round(item.bitrate / 1000) + ' kbps' : '');
+        btn.addEventListener('click', function () {
+          if (token !== playToken || !currentHls) return;
+          hls.__qualityAuto = false;
+          hls.currentLevel = item.i;
+          setStatus('已切换为 ' + item.label + '，画面会短暂停顿');
+          updateQualityActive(hls);
+        });
+        qualityEl.appendChild(btn);
+      })(list[i]);
+    }
+    updateQualityActive(hls);
+  }
+
+  /* hls.js：慢速地址先自动重试，多次失败后才切换下一个地址 */
+  function createHls(videoEl, url, ch, urlIndex, token, relayFallback) {
+    var hls = new Hls(HLS_CONFIG);
+    var retries = 0;
+    var relayed = false;
+    speedHlsActive = true;
+    hls.on(Hls.Events.MANIFEST_PARSED, function () {
+      if (token !== playToken) return;
+      setStatus('已连接，正在缓冲…');
+      renderQuality(hls, token);
+    });
+    hls.on(Hls.Events.LEVEL_SWITCHED, function () {
+      if (token !== playToken) return;
+      if (currentHls === hls) updateQualityActive(hls);
+    });
+    hls.on(Hls.Events.FRAG_LOADED, function (event, data) {
+      retries = 0;
+      markMediaReady(token);
+      if (token === playToken && data && data.frag) recordFragSpeed(data.frag);
+    });
+    hls.on(Hls.Events.ERROR, function (event, data) {
+      if (token !== playToken || !data) return;
+      /* 直连的清单/分片被源站跨域策略（CORS）或网络策略拦截：
+         立即改用同源转发（服务器直连源站），m3u8 与分片都由本地转发脚本改写 */
+      if (!relayed && relayFallback && data.type === Hls.ErrorTypes.NETWORK_ERROR &&
+          (data.details === 'manifestLoadError' || data.details === 'fragLoadError' ||
+           data.details === 'manifestLoadTimeOut' || data.details === 'fragLoadTimeOut')) {
+        relayed = true;
+        setStatus('直连加载失败（可能是跨域限制），正在改用本地转发重试…');
+        playUrls(ch, urlIndex, false, true);
+        return;
+      }
+      if (!data.fatal) return;
+      retries++;
+      if (data.type === Hls.ErrorTypes.NETWORK_ERROR && retries <= 3) {
+        setStatus('网络较慢，正在重试（' + retries + '/3）…');
+        setTimeout(function () {
+          if (token !== playToken) return;
+          try { hls.startLoad(); } catch (e) {}
+        }, 1500);
+        return;
+      }
+      if (data.type === Hls.ErrorTypes.MEDIA_ERROR && retries <= 2) {
+        setStatus('解码异常，正在恢复…');
+        try { hls.recoverMediaError(); } catch (e) {}
+        return;
+      }
+      setStatus('地址 ' + (urlIndex + 1) + ' 播放失败，尝试下一个地址…', true);
+      playUrls(ch, urlIndex + 1);
+    });
+    hls.loadSource(url);
+    hls.attachMedia(videoEl);
+    return hls;
+  }
+
+  /* 转发路由：proxy_stream.php 由服务器经代理获取；relay_stream.php 由服务器直连源站
+     （后者用于规避浏览器跨域限制，不经过代理）。
+     mpegts.js 在 Web Worker 里发请求，拿不到页面 base URL，必须返回绝对地址。 */
+  function relayPlayUrl(url, viaProxy) {
+    var path = (viaProxy ? 'proxy_stream.php?p=1&u=' : 'relay_stream.php?u=') +
+      encodeURIComponent(url);
+    try {
+      return new URL(path, document.baseURI).href;
+    } catch (e) {
+      return path;
+    }
+  }
+
+  /* 根据原始地址扩展名推断媒体类型（经代理后地址不再带扩展名） */
+  function mediaTypeOf(url) {
+    var m = String(url).match(/\.(m3u8|mp4|m4v|webm|mkv|flv|ts|mp3|aac|m4a|ogg)(\?|#|$)/i);
+    return m ? m[1].toLowerCase() : 'auto';
+  }
+
+  /* 无扩展名地址（如 https://host/huya/123）可能是 HLS 也可能是 FLV：
+     通过本地转发请求一次，按响应头 Content-Type 判断类型 */
+  function sniffStreamType(srcUrl, viaProxy) {
+    var ctrl = window.AbortController ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 10000) : null;
+    return fetch(relayPlayUrl(srcUrl, viaProxy), {
+      headers: { Range: 'bytes=0-1' },
+      cache: 'no-store',
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (res) {
+      var ct = (res.headers.get('content-type') || '').toLowerCase();
+      try { if (res.body && res.body.cancel) res.body.cancel(); } catch (e) {}
+      return ct;
+    }).catch(function () {
+      return '';
+    }).then(function (ct) {
+      if (timer) clearTimeout(timer);
+      return ct || '';
+    });
+  }
+
+  function typeFromContentType(ct) {
+    if (!ct) return 'auto';
+    if (ct.indexOf('mpegurl') >= 0) return 'm3u8';
+    if (ct.indexOf('flv') >= 0) return 'flv';
+    if (ct.indexOf('mp4') >= 0) return 'mp4';
+    if (ct.indexOf('webm') >= 0) return 'webm';
+    if (ct.indexOf('matroska') >= 0) return 'mkv';
+    return 'auto';
+  }
+
+  /* FLV 直播（如 huya 中转地址）：浏览器不能直接播放 FLV，用 mpegts.js 转封装到 MSE。
+     源站可能中途断开连接（HTTP-FLV 很常见），这里监听 EOF / 网络错误并自动重连同一地址；
+     正常情况下由 relay_stream.php 续接上游，不会走到这里。
+     另有一个看门狗：画面停滞但数据仍在流入时（例如视频轨解码卡住）主动重载播放器。 */
+  function createFlv(videoEl, url, ch, urlIndex, token, relayFallback) {
+    if (!window.mpegts || !mpegts.isSupported()) return null;
+    var player = null;
+    var timer = null;
+    var watchdog = null;
+    var stopped = false;
+    var relayed = false;
+    var retries = 0;
+    var gotData = false;
+    var lastTime = -1;
+    var lastMoveAt = Date.now();
+    var MAX_RETRIES = 8;
+    /* 转发层按上游窗口成块投递，瞬时速度会剧烈跳动，显示上做 8 秒滑动平均 */
+    var flvSpeed = [];
+
+    function start() {
+      player = mpegts.createPlayer(
+        { type: 'flv', isLive: true, url: url },
+        { enableWorker: true, enableStashBuffer: false, lazyLoad: false,
+          autoCleanupSourceBuffer: true }
+      );
+      player.on(mpegts.Events.STATISTICS_INFO, function (info) {
+        if (stopped || token !== playToken) return;
+        /* 收到数据说明连接正常，重置连续失败计数 */
+        gotData = true;
+        retries = 0;
+        if (info && typeof info.speed === 'number') {
+          flvSpeed.push(info.speed);
+          if (flvSpeed.length > 8) flvSpeed.shift();
+          var sum = 0;
+          for (var i = 0; i < flvSpeed.length; i++) sum += flvSpeed[i];
+          updateSpeedText(sum / flvSpeed.length);
+        }
+      });
+      if (mpegts.Events.MEDIA_INFO) {
+        player.on(mpegts.Events.MEDIA_INFO, function () {
+          if (stopped || token !== playToken) return;
+          gotData = true;
+        });
+      }
+      /* 上游正常结束本次连接 → 重连同一地址，而不是直接换地址 */
+      player.on(mpegts.Events.LOADING_COMPLETE, function () {
+        if (stopped || token !== playToken) return;
+        scheduleReconnect();
+      });
+      player.on(mpegts.Events.ERROR, function (type) {
+        if (stopped || token !== playToken) return;
+        if (!relayed && relayFallback && type === mpegts.ErrorTypes.NETWORK_ERROR) {
+          relayed = true;
+          stopped = true;
+          setStatus('直连播放失败（可能是跨域限制），正在改用本地转发重试…');
+          playUrls(ch, urlIndex, false, true);
+          return;
+        }
+        if (type === mpegts.ErrorTypes.NETWORK_ERROR || type === mpegts.ErrorTypes.MEDIA_ERROR) {
+          scheduleReconnect();
+          return;
+        }
+        giveUp();
+      });
+      player.attachMediaElement(videoEl);
+      player.load();
+      try { player.play(); } catch (e) {}
+    }
+
+    /* 立即重载一次（不计失败次数），用于看门狗发现画面停滞时 */
+    function restart(reason) {
+      if (stopped || timer || token !== playToken) return;
+      retries = 0;
+      gotData = false;
+      lastTime = -1;
+      lastMoveAt = Date.now();
+      setStatus(reason, true);
+      timer = setTimeout(function () {
+        timer = null;
+        if (stopped || token !== playToken) return;
+        reload();
+      }, 150);
+    }
+
+    function reload() {
+      lastTime = -1;
+      lastMoveAt = Date.now();
+      try {
+        player.unload();
+        player.load();
+        player.play();
+      } catch (e) {
+        /* 重载失败时彻底重建播放器 */
+        try { player.destroy(); } catch (e2) {}
+        player = null;
+        start();
+      }
+    }
+
+    function scheduleReconnect() {
+      if (stopped || timer) return;
+      if (!gotData) retries++;
+      gotData = false;
+      if (retries > MAX_RETRIES) {
+        giveUp();
+        return;
+      }
+      if (retries > 0) {
+        setStatus('直播流暂时中断，正在自动重连（' + retries + '/' + MAX_RETRIES + '）…');
+      }
+      timer = setTimeout(function () {
+        timer = null;
+        if (stopped || token !== playToken) return;
+        reload();
+      }, retries > 0 ? Math.min(800 * retries, 5000) : 150);
+    }
+
+    function giveUp() {
+      if (stopped) return;
+      if (urlIndex + 1 < ch.urls.length) {
+        stopped = true;
+        setStatus('地址 ' + (urlIndex + 1) + ' 播放失败，尝试下一个地址…', true);
+        playUrls(ch, urlIndex + 1);
+        return;
+      }
+      /* 已是最后一个地址：直播流持续重试，不永久放弃 */
+      retries = 0;
+      gotData = false;
+      setStatus('直播流中断，正在持续重连…', true);
+      timer = setTimeout(function () {
+        timer = null;
+        if (stopped || token !== playToken) return;
+        reload();
+      }, 5000);
+    }
+
+    speedHlsActive = true; /* 由播放器自身统计速度，关闭资源计时轮询 */
+    start();
+
+    /* 看门狗：15 秒内播放位置没有前进（且不是暂停）就重载播放器 */
+    watchdog = setInterval(function () {
+      if (stopped || token !== playToken || !videoEl) return;
+      if (videoEl.paused) {
+        lastMoveAt = Date.now();
+        return;
+      }
+      if (videoEl.currentTime > lastTime + 0.01) {
+        lastTime = videoEl.currentTime;
+        lastMoveAt = Date.now();
+        return;
+      }
+      if (Date.now() - lastMoveAt > 15000) {
+        restart('画面停滞，正在重新连接…');
+      }
+    }, 2000);
+
+    return {
+      destroy: function () {
+        stopped = true;
+        if (timer) { clearTimeout(timer); timer = null; }
+        if (watchdog) { clearInterval(watchdog); watchdog = null; }
+        if (player) {
+          try { player.destroy(); } catch (e) {}
+          player = null;
+        }
+      },
+      /* 供 <video> 的 error 事件调用：先尝试重载本地址，而不是直接切地址 */
+      restart: function (reason) {
+        restart(reason || '视频解码异常，正在重新连接…');
+      }
+    };
+  }
+
+  /* ArtPlayer 播放器（内置 mp4 等格式；m3u8 用 hls.js、FLV 用 mpegts.js 自定义类型）
+     srcUrl 为原始地址（用于判断 HLS / 媒体类型），playUrl 为实际播放地址（可能经代理）
+     forcedType 由服务端探测的 Content-Type 得到（m3u8 / flv / mp4 …），为空时按扩展名判断 */
+  function playWithArt(ch, urlIndex, srcUrl, playUrl, token, relayFallback, forcedType) {
+    var srcType = forcedType || mediaTypeOf(srcUrl);
+    var useFlv = srcType === 'flv' && window.mpegts && mpegts.isSupported();
+    var useHls = !useFlv && window.Hls && Hls.isSupported() &&
+      (srcType === 'm3u8' || (srcType === 'auto' && looksLikeHls(srcUrl)));
+    var opts = {
+      container: playerBox,
+      url: playUrl,
+      autoplay: true,
+      autoSize: false,
+      setting: true,
+      hotkey: true,
+      playbackRate: true,
+      aspectRatio: true,
+      fullscreen: true,
+      fullscreenWeb: true,
+      pip: true,
+      theme: '#2563eb',
+      lang: 'zh-cn',
+      moreVideoAttr: { playsinline: true },
+      customType: {}
+    };
+    if (useFlv) {
+      opts.type = 'flv';
+      opts.customType.flv = function (videoEl, innerUrl, artInst) {
+        var flv = createFlv(videoEl, innerUrl, ch, urlIndex, token, relayFallback);
+        artInst.flv = flv;
+        artInst.on('destroy', function () {
+          try { if (flv) flv.destroy(); } catch (e) {}
+        });
+      };
+    } else if (useHls) {
+      opts.type = 'm3u8';
+      opts.customType.m3u8 = function (videoEl, innerUrl, artInst) {
+        var hls = createHls(videoEl, innerUrl, ch, urlIndex, token, relayFallback);
+        artInst.hls = hls;
+        artInst.on('destroy', function () {
+          try { hls.destroy(); } catch (e) {}
+        });
+      };
+    } else if (srcType !== 'auto' && srcType !== 'm3u8') {
+      /* mp4 / webm 等浏览器原生支持的格式 */
+      opts.type = srcType;
+    }
+    try {
+      art = new Artplayer(opts);
+    } catch (e) {
+      art = null;
+      setStatus('播放器初始化失败，改用内置播放器…', true);
+      playWithNative(ch, urlIndex, srcUrl, playUrl, token, relayFallback, forcedType);
+      return;
+    }
+    var v = art.video;
+    if (v) {
+      watchBuffering(v, token);
+      v.addEventListener('error', function () {
+        if (token !== playToken) return;
+        /* FLV 交由播放器自身重连；其它格式直接切换下一个地址 */
+        if (art && art.flv && typeof art.flv.restart === 'function') {
+          art.flv.restart();
+          return;
+        }
+        playUrls(ch, urlIndex + 1);
+      });
+    }
+  }
+
+  /* 内置 <video> 兜底播放器（ArtPlayer 加载失败时） */
+  function playWithNative(ch, urlIndex, srcUrl, playUrl, token, relayFallback, forcedType) {
+    var v = document.createElement('video');
+    v.controls = true;
+    v.playsInline = true;
+    v.autoplay = true;
+    v.preload = 'auto';
+    v.style.width = '100%';
+    v.style.height = '100%';
+    v.style.background = '#000';
+    playerBox.appendChild(v);
+    nativeVideo = v;
+    watchBuffering(v, token);
+
+    var srcType = forcedType || mediaTypeOf(srcUrl);
+    var nativeHlsSupport = v.canPlayType('application/vnd.apple.mpegurl');
+    if (srcType === 'flv' && window.mpegts && mpegts.isSupported()) {
+      nativeHls = createFlv(v, playUrl, ch, urlIndex, token, relayFallback);
+      v.addEventListener('error', function () {
+        if (token !== playToken) return;
+        if (nativeHls && typeof nativeHls.restart === 'function') {
+          nativeHls.restart();
+          return;
+        }
+        playUrls(ch, urlIndex + 1);
+      });
+    } else if ((srcType === 'm3u8' || (srcType === 'auto' && looksLikeHls(srcUrl))) &&
+               window.Hls && Hls.isSupported() && !nativeHlsSupport) {
+      nativeHls = createHls(v, playUrl, ch, urlIndex, token, relayFallback);
+    } else {
+      v.addEventListener('error', function () {
+        if (token !== playToken) return;
+        playUrls(ch, urlIndex + 1);
+      }, { once: true });
+      v.src = playUrl;
+      v.play().catch(function () { setStatus('浏览器阻止了自动播放，请点击播放按钮'); });
+    }
+  }
+
+  /* 显示名称：去掉名称末尾的分辨率标记，如 [1920*1080] */
+  function displayName(name) {
+    var clean = String(name).replace(/\s*\[\s*\d+\s*[*x×X]\s*\d+\s*\]\s*$/, '');
+    clean = clean.replace(/\s+$/, '');
+    return clean || String(name);
+  }
+
+  /* 从频道名中取分辨率，如 [1920*1080] → 1920*1080 */
+  function channelResolution(name) {
+    var m = String(name).match(/\[\s*(\d+\s*[*x×X]\s*\d+)\s*\]/);
+    return m ? m[1].replace(/\s+/g, '') : '';
+  }
+
+  function groupSummary() {
+    var order = [];
+    var counts = {};
+    for (var i = 0; i < CHANNELS.length; i++) {
+      var g = CHANNELS[i].group || '未分组';
+      if (!Object.prototype.hasOwnProperty.call(counts, g)) {
+        counts[g] = 0;
+        order.push(g);
+      }
+      counts[g]++;
+    }
+    return { order: order, counts: counts };
+  }
+
+  function renderGroups() {
+    var summary = groupSummary();
+    groupList.innerHTML = '';
+
+    var items = [{ key: null, name: '全部', count: CHANNELS.length }];
+    for (var i = 0; i < summary.order.length; i++) {
+      var g = summary.order[i];
+      items.push({ key: g, name: g, count: summary.counts[g] });
+    }
+
+    for (var j = 0; j < items.length; j++) {
+      (function (item) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'group-item' + (activeGroup === item.key ? ' active' : '');
+        var name = document.createElement('span');
+        name.className = 'gname';
+        name.textContent = item.name;
+        name.title = item.name;
+        var count = document.createElement('span');
+        count.className = 'gcount';
+        count.textContent = item.count;
+        btn.appendChild(name);
+        btn.appendChild(count);
+        btn.addEventListener('click', function () {
+          activeGroup = item.key;
+          listEl.scrollTop = 0;
+          renderGroups();
+          renderChannels();
+        });
+        groupList.appendChild(btn);
+      })(items[j]);
+    }
+  }
+
+  function renderChannels() {
+    var kw = (searchInput.value || '').trim().toLowerCase();
+    listEl.innerHTML = '';
+    var shown = 0;
+    var inScope = 0;
+    var lastGroup = null;
+    var showHeaders = activeGroup === null;
+    for (var i = 0; i < CHANNELS.length; i++) {
+      var ch = CHANNELS[i];
+      if (activeGroup !== null && ch.group !== activeGroup) continue;
+      inScope++;
+      if (kw && ch.name.toLowerCase().indexOf(kw) === -1) continue;
+      if (showHeaders && ch.group !== lastGroup) {
+        var groupTitle = document.createElement('div');
+        groupTitle.className = 'group-title';
+        groupTitle.textContent = ch.group || '未分组';
+        listEl.appendChild(groupTitle);
+        lastGroup = ch.group;
+      }
+      shown++;
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'channel' + (i === activeIndex ? ' active' : '');
+      var nameSpan = document.createElement('span');
+      nameSpan.className = 'channel-name';
+      nameSpan.textContent = displayName(ch.name);
+      nameSpan.title = displayName(ch.name);
+      btn.appendChild(nameSpan);
+      if (ch.proxy && !OVERSEAS) {
+        var lockTag = document.createElement('span');
+        lockTag.className = 'chan-lock';
+        lockTag.textContent = '海外';
+        lockTag.title = '该分类经代理播放，需要开启海外模式';
+        btn.appendChild(lockTag);
+      }
+      btn.setAttribute('data-index', String(i));
+      btn.addEventListener('click', (function (index) {
+        return function () { selectChannel(index); };
+      })(i));
+      listEl.appendChild(btn);
+    }
+    if (!shown) {
+      var p = document.createElement('p');
+      p.className = 'no-result';
+      p.textContent = kw ? '没有匹配的频道'
+        : (activeGroup === null ? '暂无频道' : '该分类暂无频道');
+      listEl.appendChild(p);
+    }
+    countEl.textContent = '共 ' + inScope + ' 个频道' + (kw ? '，匹配 ' + shown + ' 个' : '');
+  }
+
+  /* ---------------- 海外模式（代理播放解锁） ---------------- */
+
+  function setOverseas(on) {
+    OVERSEAS = !!on;
+    overseasBtn.className = 'overseas' + (OVERSEAS ? ' on' : '');
+    overseasBtn.textContent = OVERSEAS ? '海外模式 已开启' : '海外模式';
+    overseasBtn.title = OVERSEAS
+      ? '点击退出海外模式（代理播放）'
+      : '需要代理播放的分类要先输入密码';
+    renderChannels();
+  }
+
+  function openOverseas(cb) {
+    overseasPending = typeof cb === 'function' ? cb : null;
+    overseasErr.textContent = '';
+    overseasPass.value = '';
+    overseasMask.hidden = false;
+    setTimeout(function () { overseasPass.focus(); }, 30);
+  }
+
+  function closeOverseas() {
+    overseasMask.hidden = true;
+    overseasPending = null;
+  }
+
+  function submitOverseas() {
+    var pass = overseasPass.value;
+    if (!pass) {
+      overseasErr.textContent = '请输入密码';
+      return;
+    }
+    overseasOk.disabled = true;
+    overseasErr.textContent = '';
+    fetch('overseas.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+      body: 'pass=' + encodeURIComponent(pass)
+    }).then(function (res) {
+      return res.json();
+    }).then(function (d) {
+      overseasOk.disabled = false;
+      if (!d || !d.ok) {
+        overseasErr.textContent = (d && d.error) || '密码错误';
+        overseasPass.select();
+        return;
+      }
+      var cb = overseasPending;
+      overseasMask.hidden = true;
+      overseasPending = null;
+      setOverseas(true);
+      setStatus('海外模式已开启，代理播放已解锁');
+      if (cb) cb();
+    }).catch(function () {
+      overseasOk.disabled = false;
+      overseasErr.textContent = '解锁失败，请重试';
+    });
+  }
+
+  function lockOverseas() {
+    fetch('overseas.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+      body: 'action=lock'
+    }).catch(function () {}).then(function () {
+      setOverseas(false);
+      var ch = activeIndex >= 0 ? CHANNELS[activeIndex] : null;
+      if (ch && ch.proxy) {
+        playToken++;
+        destroyPlayer();
+        titleEl.textContent = '请选择左侧频道';
+        setStatus('已退出海外模式，需要代理的分类已停止播放');
+      }
+    });
+  }
+
+  function selectChannel(index) {
+    if (index < 0 || index >= CHANNELS.length) return;
+    var picked = CHANNELS[index];
+    if (picked.proxy && !OVERSEAS) {
+      openOverseas(function () { selectChannel(index); });
+      return;
+    }
+    activeIndex = index;
+    renderChannels();
+    var ch = CHANNELS[index];
+    setPlayerTitle(ch, ch.proxy);
+    playUrls(ch, 0);
+  }
+
+  /* 播放器下方：地址1、地址2… 切换按钮（带分辨率） */
+  function renderSourceSwitch(ch) {
+    sourceSwitch.innerHTML = '';
+    if (!ch || !ch.urls.length) return;
+
+    var res = channelResolution(ch.name);
+    for (var i = 0; i < ch.urls.length; i++) {
+      (function (idx) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'source-btn' + (idx === currentUrlIndex ? ' active' : '');
+        btn.title = ch.urls[idx] + (ch.proxy ? '（经代理服务器）' : '');
+        var label = document.createElement('span');
+        label.textContent = '地址' + (idx + 1);
+        btn.appendChild(label);
+        if (res) {
+          var resEl = document.createElement('span');
+          resEl.className = 'res';
+          resEl.textContent = res;
+          btn.appendChild(resEl);
+        }
+        btn.addEventListener('click', function () {
+          playUrls(ch, idx);
+        });
+        sourceSwitch.appendChild(btn);
+      })(i);
+    }
+  }
+
+  function playUrls(ch, urlIndex, forceProxy, forceRelay, knownType) {
+    var viaProxy = !!ch.proxy || !!forceProxy;
+    if (viaProxy && !OVERSEAS) {
+      openOverseas(function () { playUrls(ch, urlIndex, forceProxy, forceRelay, knownType); });
+      return;
+    }
+    var token = ++playToken;
+    currentUrlIndex = urlIndex;
+    renderSourceSwitch(ch);
+    destroyPlayer();
+    setPlayerTitle(ch, viaProxy);
+
+    if (!ch.urls.length) {
+      setStatus('该频道没有可用地址', true);
+      return;
+    }
+    if (urlIndex >= ch.urls.length) {
+      setStatus('所有地址均播放失败，请到管理页面重新检查该频道', true);
+      return;
+    }
+    var srcUrl = ch.urls[urlIndex];
+    var srcType = knownType || mediaTypeOf(srcUrl);
+    /* 分组勾选了代理：交给本地转发脚本由服务器通过代理获取；
+       直连 HLS 被源站跨域策略拦截时，改用同源转发（服务器直连源站）。
+       FLV 直播统一走转发：转发层会把源站周期性断开的连接续接成一条连续流。 */
+    var playUrl;
+    if (srcType === 'flv') {
+      playUrl = relayPlayUrl(srcUrl, viaProxy);
+    } else {
+      playUrl = viaProxy ? relayPlayUrl(srcUrl, true)
+        : (forceRelay ? relayPlayUrl(srcUrl, false) : srcUrl);
+    }
+    var relayFallback = (!viaProxy && !forceRelay && srcType !== 'flv')
+      ? relayPlayUrl(srcUrl, false) : '';
+    setStatus('正在连接地址 ' + (urlIndex + 1) + ' / ' + ch.urls.length +
+      (viaProxy ? '（经代理服务器）' : (forceRelay || srcType === 'flv' ? '（本地转发）' : '')) +
+      ' …（慢速地址会自动缓冲等待）');
+
+    /* 未走代理、已配置代理且已开启海外模式时，长时间拿不到内容就自动挂代理重试一次 */
+    if (!viaProxy && PROXY_READY && OVERSEAS) {
+      proxyRetryTimer = setTimeout(function () {
+        if (token !== playToken) return;
+        setStatus('直连长时间没有加载出内容，正在通过代理重试…', true);
+        playUrls(ch, urlIndex, true);
+      }, PROXY_RETRY_MS);
+    }
+
+    /* 无扩展名的中转地址（如 https://host/huya/123）可能是 HLS 也可能是 FLV：
+       先让服务器转发一次并读取 Content-Type，再决定播放器 */
+    if (!knownType && srcType === 'auto' && window.mpegts) {
+      setStatus('正在识别流类型…');
+      sniffStreamType(srcUrl, viaProxy).then(function (ct) {
+        if (token !== playToken) return;
+        var t = typeFromContentType(ct);
+        if (t === 'flv') {
+          /* 识别为 FLV：改走本地转发，由转发层续接上游断开的连接 */
+          playUrls(ch, urlIndex, forceProxy, true, 'flv');
+          return;
+        }
+        bootPlayback(ch, urlIndex, srcUrl, playUrl, token, relayFallback,
+          (t === 'auto' || t === 'm3u8') ? '' : t);
+      });
+      return;
+    }
+    bootPlayback(ch, urlIndex, srcUrl, playUrl, token, relayFallback, knownType || '');
+  }
+
+  function bootPlayback(ch, urlIndex, srcUrl, playUrl, token, relayFallback, forcedType) {
+    if (window.Artplayer) {
+      playWithArt(ch, urlIndex, srcUrl, playUrl, token, relayFallback, forcedType);
+    } else {
+      playWithNative(ch, urlIndex, srcUrl, playUrl, token, relayFallback, forcedType);
+    }
+  }
+
+  searchInput.addEventListener('input', renderChannels);
+  refreshBtn.addEventListener('click', function () { location.reload(); });
+
+  overseasBtn.addEventListener('click', function () {
+    if (OVERSEAS) {
+      lockOverseas();
+    } else {
+      openOverseas(null);
+    }
+  });
+  overseasOk.addEventListener('click', submitOverseas);
+  overseasCancel.addEventListener('click', closeOverseas);
+  overseasPass.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      submitOverseas();
+    }
+  });
+  overseasMask.addEventListener('click', function (e) {
+    if (e.target === overseasMask) closeOverseas();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !overseasMask.hidden) closeOverseas();
+  });
+
+  /* 打开页面时同步服务端解锁状态（刷新页面后无需重新输入） */
+  fetch('overseas.php').then(function (res) {
+    return res.json();
+  }).then(function (d) {
+    if (d && d.unlocked) setOverseas(true);
+  }).catch(function () {});
+
+  renderGroups();
+  renderChannels();
+})();
+</script>
+</body>
+</html>

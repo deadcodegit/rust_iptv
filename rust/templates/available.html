@@ -1,0 +1,1074 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>可用频道管理 - IPTV</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #f3f4f6; color: #1f2937;
+    font: 14px/1.5 -apple-system, "Segoe UI", "Microsoft YaHei", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  header {
+    background: #111827; color: #f9fafb; padding: 14px 24px;
+    display: flex; align-items: center; gap: 16px;
+  }
+  header h1 { font-size: 17px; margin: 0; font-weight: 600; }
+  header .spacer { flex: 1; }
+  header a { color: #93c5fd; text-decoration: none; font-size: 13px; }
+  header a:hover { text-decoration: underline; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 60px; }
+  .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 18px; margin-bottom: 16px; }
+  .card h2 { margin: 0 0 14px; font-size: 15px; font-weight: 600; }
+  .card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+  .card-head h2 { margin: 0; }
+  .card-head .spacer { flex: 1; }
+  .card-head input[type=text] { width: 170px; }
+  .muted { color: #6b7280; font-size: 12.5px; }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field.wide { grid-column: 1 / -1; }
+  .field label { font-size: 12.5px; color: #4b5563; }
+  input[type=text], input[type=number], select, textarea {
+    width: 100%; padding: 9px 11px; border: 1px solid #d1d5db; border-radius: 8px;
+    font-size: 13px; background: #fff; color: #1f2937; font-family: inherit;
+  }
+  textarea { resize: vertical; min-height: 76px; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: #2563eb; }
+  .actions { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+  button {
+    padding: 9px 16px; border: 0; border-radius: 8px; font-size: 13px; cursor: pointer;
+    background: #2563eb; color: #fff; font-family: inherit;
+  }
+  button:hover { background: #1d4ed8; }
+  button:disabled { background: #9ca3af; cursor: not-allowed; }
+  button.ghost { background: #e5e7eb; color: #374151; }
+  button.ghost:hover { background: #d1d5db; }
+  button.danger { background: #dc2626; }
+  button.danger:hover { background: #b91c1c; }
+  button.tiny { padding: 3px 10px; font-size: 12px; border-radius: 6px; }
+  .msg { font-size: 12.5px; color: #059669; }
+  .msg.err { color: #dc2626; }
+  .hint { color: #6b7280; font-size: 12px; margin: 10px 0 0; }
+  code { background: #f3f4f6; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+  .check-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  .check-bar input[type=number] { width: 110px; }
+  .progress-wrap { height: 6px; background: #e5e7eb; border-radius: 999px; overflow: hidden; margin: 8px 0; }
+  #progress { height: 100%; width: 0; background: #2563eb; transition: width .2s; }
+  #checkStatus { min-height: 18px; margin-bottom: 8px; }
+  #groupsWrap { position: relative; }
+  .group { border: 1px solid #e5e7eb; border-radius: 9px; margin-bottom: 12px; overflow: hidden; }
+  .drop-line {
+    display: none; position: absolute; left: 4px; right: 4px; height: 3px;
+    border-radius: 2px; background: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, .15);
+    pointer-events: none; z-index: 3;
+  }
+  .group-head {
+    display: flex; align-items: center; gap: 12px; padding: 10px 14px;
+    background: #f9fafb; border-bottom: 1px solid #e5e7eb; cursor: grab; user-select: none;
+  }
+  .group.dragging { opacity: .55; }
+  .group.dragging .group-head { cursor: grabbing; }
+  .group-head .arrow { color: #6b7280; font-size: 11px; width: 14px; text-align: center; }
+  .group-head .grip { color: #9ca3af; font-size: 14px; line-height: 1; cursor: grab; }
+  .group-head .gname { font-weight: 600; font-size: 14px; }
+  .group.collapsed .group-head { border-bottom: 0; }
+  .group.collapsed .group-body { display: none; }
+  .group-body { }
+  .group-head .gcount { color: #6b7280; font-size: 12px; flex: 1; }
+  .proxy-toggle {
+    display: flex; align-items: center; gap: 4px; font-size: 12px; color: #4b5563;
+    cursor: pointer; white-space: nowrap; padding: 2px 8px; border-radius: 6px; background: #eef2f7;
+  }
+  .proxy-toggle:hover { background: #e2e8f0; }
+  .proxy-toggle.on { background: #dbeafe; color: #1e40af; font-weight: 600; }
+  .proxy-toggle input { margin: 0; cursor: pointer; }
+  .channel { padding: 10px 14px; border-bottom: 1px solid #f1f5f9; }
+  .channel:last-child { border-bottom: 0; }
+  .channel-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .channel-head input.chk { flex: none; width: 15px; height: 15px; cursor: pointer; }
+  .channel-head .cname { font-weight: 600; font-size: 13.5px; }
+  .channel-head .spacer { flex: 1; }
+  .channel-head select { width: auto; padding: 5px 8px; font-size: 12px; }
+  .lat, .url-lat { font-size: 11.5px; padding: 1px 8px; border-radius: 999px; background: #eef2f7; color: #6b7280; white-space: nowrap; }
+  .lat.fast, .url-lat.fast { background: #d1fae5; color: #065f46; }
+  .lat.mid, .url-lat.mid { background: #fef3c7; color: #92400e; }
+  .lat.slow, .url-lat.slow { background: #fee2e2; color: #991b1b; }
+  .url-row { display: flex; align-items: flex-start; gap: 10px; margin-top: 6px; padding-left: 2px; }
+  .url-text { flex: 1; font-size: 12.5px; word-break: break-all; }
+  .url-text a { color: #2563eb; text-decoration: none; }
+  .url-text a:hover { text-decoration: underline; }
+  .url-lat { display: inline-block; margin-left: 6px; vertical-align: middle; }
+  .url-row button { flex: none; }
+  .group-empty { color: #9ca3af; font-size: 12.5px; padding: 12px 14px; margin: 0; }
+  .empty { color: #9ca3af; text-align: center; padding: 30px 0; margin: 0; }
+  @media (max-width: 720px) { .form-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>可用频道管理</h1>
+  <div class="spacer"></div>
+  <a href="index.php">首页播放器</a>
+  <a href="manage.php">列表文件管理</a>
+  <a href="deleted.php">已删除频道</a>
+  <a href="proxy.php">代理设置</a>
+  <a href="list.php">合并列表</a>
+  <a href="logout.php">退出登录</a>
+</header>
+<main>
+  <section class="card">
+    <h2>添加可用地址</h2>
+    <div class="form-grid">
+      <div class="field">
+        <label for="groupSelect">分组</label>
+        <select id="groupSelect">
+          <option value="未分组">未分组</option>
+          <option value="__new__">＋ 新建分组…</option>
+        </select>
+      </div>
+      <div class="field" id="newGroupField" style="display:none">
+        <label for="newGroupInput">新分组名称</label>
+        <input type="text" id="newGroupInput" maxlength="60" placeholder="例如：央视">
+      </div>
+      <div class="field">
+        <label for="nameInput">频道名称</label>
+        <input type="text" id="nameInput" maxlength="60" placeholder="例如：CCTV1 综合">
+      </div>
+      <div class="field wide">
+        <label for="urlsInput">播放地址（每行一个，也可用 # 分隔多个备用地址）</label>
+        <textarea id="urlsInput" rows="3" placeholder="http://example.com/live.m3u8"></textarea>
+      </div>
+    </div>
+    <div class="actions">
+      <button id="addBtn">添加</button>
+      <span id="addMsg" class="msg"></span>
+    </div>
+    <p class="hint">
+      数据保存在 SQLite 数据库 <code>data/iptv.db</code>，可自由分组；检查出的可用地址进入「未分组」。
+    </p>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>现有分组</h2>
+      <span id="summary" class="muted"></span>
+      <span id="batchInfo" class="muted"></span>
+      <button id="clearSelBtn" class="ghost tiny" style="display:none">清空选择</button>
+      <span class="spacer"></span>
+      <input type="text" id="newGroupName" maxlength="60" placeholder="新分组名称">
+      <button id="createGroupBtn" class="ghost">添加分组</button>
+    </div>
+
+    <div class="check-bar">
+      <label for="limitInput" class="muted">最多检查</label>
+      <input type="number" id="limitInput" min="0" step="1" placeholder="0 = 全部">
+      <span class="muted">个频道</span>
+      <button id="checkAllBtn">检查全部频道</button>
+      <button id="stopBtn" class="ghost" disabled>停止</button>
+      <span class="muted" style="margin-left:auto">可用频道由后台定时任务每天自动检测（见列表管理页）</span>
+    </div>
+    <div class="progress-wrap"><div id="progress"></div></div>
+    <div id="checkStatus" class="muted">检查只记录延迟：超过 {{ threshold }} ms 或全部地址不可用的频道与地址都会保留，不会自动删除。</div>
+    <p class="hint">按住分组标题可拖动调整分组顺序（也会改变首页分类顺序）：拖动时蓝色横线表示将插入到哪两个分类之间，松开即保存；双击分组标题展开 / 收起。<br>
+      分组标题上的「代理」勾选后，该分组频道的测速和首页播放都通过代理服务器转发（需先在 <a href="proxy.php" style="color:#2563eb">代理设置</a> 页面填写代理地址）。<br>
+      勾选频道前的复选框可批量选择；对已选中的任一频道执行「移动到…」或「删除频道」，会对全部选中的频道做相同操作。</p>
+
+    <div id="groupsWrap"><p class="empty">加载中…</p></div>
+  </section>
+</main>
+<script>
+(function () {
+  var groupSelect = document.getElementById('groupSelect');
+  var newGroupField = document.getElementById('newGroupField');
+  var newGroupInput = document.getElementById('newGroupInput');
+  var nameInput = document.getElementById('nameInput');
+  var urlsInput = document.getElementById('urlsInput');
+  var addBtn = document.getElementById('addBtn');
+  var addMsg = document.getElementById('addMsg');
+  var groupsWrap = document.getElementById('groupsWrap');
+  var summary = document.getElementById('summary');
+  var newGroupName = document.getElementById('newGroupName');
+  var createGroupBtn = document.getElementById('createGroupBtn');
+  var limitInput = document.getElementById('limitInput');
+  var checkAllBtn = document.getElementById('checkAllBtn');
+  var stopBtn = document.getElementById('stopBtn');
+  var progress = document.getElementById('progress');
+  var checkStatus = document.getElementById('checkStatus');
+  var batchInfo = document.getElementById('batchInfo');
+  var clearSelBtn = document.getElementById('clearSelBtn');
+
+  var groups = [];
+  var threshold = {{ threshold }};
+  var running = false;
+  var stopFlag = false;
+  /* 批量操作：勾选的频道 id */
+  var selectedIds = {};
+
+  function updateBatchInfo() {
+    var n = Object.keys(selectedIds).length;
+    if (batchInfo) {
+      batchInfo.textContent = n ? '已选中 ' + n + ' 个频道（移动 / 删除将批量执行）' : '';
+    }
+    if (clearSelBtn) clearSelBtn.style.display = n ? '' : 'none';
+  }
+
+  /* 对某个频道执行移动/删除时，若它已被勾选，则作用于全部勾选频道 */
+  function batchIds(channelId) {
+    var ids = Object.keys(selectedIds).map(function (k) { return parseInt(k, 10); });
+    if (selectedIds[channelId] && ids.length > 1) return ids;
+    return [channelId];
+  }
+
+  /* 移除已不存在的频道 id（分组/频道被删除后） */
+  function pruneSelection() {
+    var alive = {};
+    for (var gi = 0; gi < groups.length; gi++) {
+      var chs = groups[gi].channels || [];
+      for (var ci = 0; ci < chs.length; ci++) {
+        alive[chs[ci].id] = true;
+      }
+    }
+    var changed = false;
+    for (var key in selectedIds) {
+      if (!alive[key]) {
+        delete selectedIds[key];
+        changed = true;
+      }
+    }
+    if (changed) updateBatchInfo();
+  }
+
+  if (clearSelBtn) {
+    clearSelBtn.addEventListener('click', function () {
+      selectedIds = {};
+      updateBatchInfo();
+      render();
+    });
+  }
+
+  /* 拖动排序状态 */
+  var draggedBox = null;
+  var dragOrigin = null;
+  var dropHandled = false;
+  var dropLine = null;
+  var dropIndex = 0;
+  var dragRenderPending = false;
+
+  function post(params) {
+    var parts = [];
+    for (var k in params) {
+      if (Object.prototype.hasOwnProperty.call(params, k)) {
+        parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(params[k]));
+      }
+    }
+    return fetch('manage_api.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+      body: parts.join('&')
+    }).then(function (res) {
+      return res.json().catch(function () {
+        throw new Error('服务器返回了无法解析的内容');
+      });
+    });
+  }
+
+  function setMsg(el, text, isError) {
+    el.textContent = text || '';
+    el.className = 'msg' + (isError ? ' err' : '');
+  }
+
+  function channelCount(list) {
+    var n = 0;
+    for (var i = 0; i < list.length; i++) n += list[i].channels.length;
+    return n;
+  }
+
+  function latClass(ms) {
+    if (ms === null || typeof ms === 'undefined') return '';
+    if (ms <= 300) return 'fast';
+    if (ms <= threshold) return 'mid';
+    return 'slow';
+  }
+
+  function latText(ms) {
+    if (ms === null || typeof ms === 'undefined') return '未检查';
+    return ms + ' ms';
+  }
+
+  /* 检查过但没有延迟视为不可用（检查不再把地址标记为 dead） */
+  function urlUnavailable(url) {
+    return url.status === 'dead' ||
+      ((url.latency === null || typeof url.latency === 'undefined') && url.checked_at);
+  }
+
+  /* 每个地址后面的延迟：不可用的地址显示「不可用」 */
+  function urlLatClass(url) {
+    if (urlUnavailable(url)) return 'slow';
+    return latClass(url.latency);
+  }
+
+  function urlLatText(url) {
+    if (urlUnavailable(url)) return '不可用';
+    return latText(url.latency);
+  }
+
+  /* 当天日期（与服务器 checked_at 的本地日期格式一致） */
+  function todayStr() {
+    var d = new Date();
+    var m = d.getMonth() + 1;
+    var day = d.getDate();
+    return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day;
+  }
+
+  function checkedToday(channel) {
+    if (!channel.checked_at) return false;
+    return String(channel.checked_at).slice(0, 10) === todayStr();
+  }
+
+  /* 分组折叠状态：按分组名保存在 localStorage */
+  function getCollapsed() {
+    try {
+      return JSON.parse(localStorage.getItem('iptv_collapsed_groups') || '{}') || {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function setCollapsed(name, flag) {
+    var c = getCollapsed();
+    if (flag) {
+      c[name] = 1;
+    } else {
+      delete c[name];
+    }
+    try {
+      localStorage.setItem('iptv_collapsed_groups', JSON.stringify(c));
+    } catch (e) {}
+  }
+
+  function renderGroupOptions(preferred) {
+    var prev = preferred || groupSelect.value;
+    groupSelect.innerHTML = '';
+
+    var opt = document.createElement('option');
+    opt.value = '未分组';
+    opt.textContent = '未分组';
+    groupSelect.appendChild(opt);
+
+    for (var i = 0; i < groups.length; i++) {
+      if (groups[i].name === '未分组') continue;
+      var o = document.createElement('option');
+      o.value = groups[i].name;
+      o.textContent = groups[i].name;
+      groupSelect.appendChild(o);
+    }
+
+    var newOpt = document.createElement('option');
+    newOpt.value = '__new__';
+    newOpt.textContent = '＋ 新建分组…';
+    groupSelect.appendChild(newOpt);
+
+    var exists = false;
+    for (var j = 0; j < groupSelect.options.length; j++) {
+      if (groupSelect.options[j].value === prev) {
+        exists = true;
+        break;
+      }
+    }
+    groupSelect.value = exists ? prev : '未分组';
+    toggleNewGroup();
+  }
+
+  function toggleNewGroup() {
+    var show = groupSelect.value === '__new__';
+    newGroupField.style.display = show ? '' : 'none';
+    if (show) newGroupInput.focus();
+  }
+
+  function makeMoveSelect(groupId, groupName, channelId) {
+    var sel = document.createElement('select');
+    var ph = document.createElement('option');
+    ph.value = '';
+    ph.textContent = '移动到…';
+    sel.appendChild(ph);
+    for (var i = 0; i < groups.length; i++) {
+      if (groups[i].id === groupId) continue;
+      var o = document.createElement('option');
+      o.value = groups[i].name;
+      o.textContent = groups[i].name;
+      sel.appendChild(o);
+    }
+    sel.addEventListener('change', async function () {
+      var to = sel.value;
+      if (!to) return;
+      var ids = batchIds(channelId);
+      sel.disabled = true;
+      try {
+        var last = null;
+        for (var k = 0; k < ids.length; k++) {
+          var d = await post({ action: 'available_move', channel_id: ids[k], to: to });
+          if (!d.ok) throw new Error(d.error || '移动失败');
+          last = d;
+        }
+        groups = (last && last.groups) || [];
+        render();
+        setMsg(addMsg, ids.length > 1
+          ? ('已移动 ' + ids.length + ' 个频道到分组「' + to + '」')
+          : ((last && last.message) || '已移动'));
+      } catch (e) {
+        setMsg(addMsg, '移动失败：' + e.message, true);
+        sel.value = '';
+        sel.disabled = false;
+      }
+    });
+    return sel;
+  }
+
+  async function removeUrl(urlId, url) {
+    if (!confirm('删除这个地址？\n' + url)) return;
+    try {
+      var d = await post({ action: 'available_delete_url', url_id: urlId });
+      if (!d.ok) throw new Error(d.error || '删除失败');
+      groups = d.groups || [];
+      render();
+      setMsg(addMsg, d.message || '已删除');
+    } catch (e) {
+      setMsg(addMsg, '删除失败：' + e.message, true);
+    }
+  }
+
+  async function removeChannel(channelId, channelName) {
+    var ids = batchIds(channelId);
+    var batch = ids.length > 1;
+    var tip = batch
+      ? ('删除选中的 ' + ids.length + ' 个频道及其所有地址？\n此操作会直接删除，不可恢复。')
+      : ('删除频道「' + channelName + '」及其所有地址？\n此操作会直接删除，不可恢复。');
+    if (!confirm(tip)) return;
+    try {
+      var last = null;
+      for (var k = 0; k < ids.length; k++) {
+        var d = await post({ action: 'available_delete_channel', channel_id: ids[k] });
+        if (!d.ok) throw new Error(d.error || '删除失败');
+        last = d;
+      }
+      groups = (last && last.groups) || [];
+      for (var m = 0; m < ids.length; m++) delete selectedIds[ids[m]];
+      updateBatchInfo();
+      render();
+      setMsg(addMsg, batch
+        ? ('已删除 ' + ids.length + ' 个选中频道')
+        : ('已删除频道「' + channelName + '」'));
+    } catch (e) {
+      setMsg(addMsg, '删除失败：' + e.message, true);
+    }
+  }
+
+  async function removeGroup(groupId, groupName, count) {
+    if (!confirm('删除分组「' + groupName + '」及其中的 ' + count + ' 个频道？\n此操作不可恢复。')) return;
+    try {
+      var d = await post({ action: 'available_delete_group', group_id: groupId });
+      if (!d.ok) throw new Error(d.error || '删除失败');
+      groups = d.groups || [];
+      render();
+      setMsg(addMsg, '已删除分组「' + groupName + '」');
+    } catch (e) {
+      setMsg(addMsg, '删除失败：' + e.message, true);
+    }
+  }
+
+  /* 分组代理开关：该分组的频道测速和首页播放都走代理服务器 */
+  async function toggleGroupProxy(groupId, checkbox) {
+    var useProxy = checkbox.checked ? 1 : 0;
+    checkbox.disabled = true;
+    try {
+      var d = await post({ action: 'available_group_proxy', group_id: groupId, use_proxy: useProxy });
+      if (!d.ok) throw new Error(d.error || '保存失败');
+      groups = d.groups || groups;
+      render();
+      setMsg(addMsg, d.message || '已保存代理设置', !!d.warning);
+    } catch (e) {
+      checkbox.checked = !checkbox.checked;
+      checkbox.disabled = false;
+      setMsg(addMsg, '保存代理设置失败：' + e.message, true);
+    }
+  }
+
+  /* 拖动结束后把完整的分组 id 顺序发给服务器（order 为逗号分隔的 id） */
+  async function saveGroupOrder(order) {
+    try {
+      var d = await post({ action: 'available_groups_reorder', order: order });
+      if (!d.ok) throw new Error(d.error || '保存失败');
+      groups = d.groups || groups;
+      setMsg(addMsg, d.message || '已保存分组顺序');
+    } catch (e) {
+      setMsg(addMsg, '保存分组顺序失败：' + e.message, true);
+    } finally {
+      /* 拖动还没结束时先不重建列表，交给 dragend 处理 */
+      if (draggedBox) {
+        dragRenderPending = true;
+      } else {
+        render();
+      }
+    }
+  }
+
+  async function createGroup() {
+    var name = newGroupName.value.trim();
+    if (!name) {
+      setMsg(addMsg, '请输入分组名称', true);
+      return;
+    }
+    createGroupBtn.disabled = true;
+    try {
+      var d = await post({ action: 'available_group_add', name: name });
+      if (!d.ok) throw new Error(d.error || '添加失败');
+      groups = d.groups || [];
+      render(name);
+      newGroupName.value = '';
+      setMsg(addMsg, d.message || '已添加分组');
+    } catch (e) {
+      setMsg(addMsg, '添加失败：' + e.message, true);
+    } finally {
+      createGroupBtn.disabled = false;
+    }
+  }
+
+  function removeChannelFromList(channelId) {
+    for (var gi = 0; gi < groups.length; gi++) {
+      var chs = groups[gi].channels;
+      for (var ci = 0; ci < chs.length; ci++) {
+        if (chs[ci].id === channelId) {
+          chs.splice(ci, 1);
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function updateChannelInList(channel) {
+    for (var gi = 0; gi < groups.length; gi++) {
+      var chs = groups[gi].channels;
+      for (var ci = 0; ci < chs.length; ci++) {
+        if (chs[ci].id !== channel.id) continue;
+        var target = chs[ci];
+        target.latency = channel.latency;
+        target.checked_at = channel.checked_at;
+        var map = {};
+        (channel.urls || []).forEach(function (u) { map[u.id] = u; });
+        (target.urls || []).forEach(function (u) {
+          if (map[u.id]) {
+            u.latency = map[u.id].latency;
+            u.status = map[u.id].status;
+          }
+        });
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** 返回 'deleted' / 'active' */
+  function applyCheckResult(channel) {
+    if (channel.status === 'deleted') {
+      removeChannelFromList(channel.id);
+      return 'deleted';
+    }
+    updateChannelInList(channel);
+    return 'active';
+  }
+
+  async function checkSingle(channelId, channelName, btn) {
+    if (running) return;
+    if (btn) btn.disabled = true;
+    try {
+      var d = await post({ action: 'channel_check', channel_id: channelId });
+      if (!d.ok) throw new Error(d.error || '检查失败');
+      applyCheckResult(d.channel);
+      var viaProxy = d.via_proxy ? '（经代理）' : '';
+      render();
+      if (d.channel.latency === null) {
+        setMsg(addMsg, '「' + channelName + '」所有地址暂时不可用' + viaProxy + '，频道与地址已保留', false);
+      } else if (d.channel.latency > threshold) {
+        setMsg(addMsg, '「' + channelName + '」延迟 ' + d.channel.latency + ' ms，超过 ' + threshold + ' ms' + viaProxy + '，频道与地址已保留', false);
+      } else {
+        setMsg(addMsg, '「' + channelName + '」延迟 ' + d.channel.latency + ' ms' + viaProxy);
+      }
+    } catch (e) {
+      setMsg(addMsg, '检查失败：' + e.message, true);
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function checkAll(options) {
+    if (running) return;
+    var autoMode = !!(options && options.auto === true);
+    var ids = [];
+    var allIds = [];
+    for (var gi = 0; gi < groups.length; gi++) {
+      for (var ci = 0; ci < groups[gi].channels.length; ci++) {
+        var ch = groups[gi].channels[ci];
+        allIds.push(ch.id);
+        if (autoMode && checkedToday(ch)) continue;
+        ids.push(ch.id);
+      }
+    }
+    var limit = parseInt(limitInput.value, 10);
+    if (isNaN(limit) || limit < 0) limit = 0;
+    if (limit > 0) ids = ids.slice(0, limit);
+    if (!ids.length) {
+      if (autoMode) {
+        checkStatus.textContent = allIds.length
+          ? '今天已自动检查过这些频道，不再重复检查；点「检查全部频道」可强制重新检查。'
+          : '还没有频道可检查。';
+      } else {
+        setMsg(addMsg, '没有可检查的频道', true);
+      }
+      return;
+    }
+
+    running = true;
+    stopFlag = false;
+    checkAllBtn.disabled = true;
+    stopBtn.disabled = false;
+    progress.style.width = '0%';
+    var total = ids.length;
+    var next = 0;
+    var done = 0;
+    var failed = false;
+    var concurrency = Math.min(4, total);
+
+    async function worker() {
+      while (!stopFlag && next < total) {
+        var channelId = ids[next];
+        next++;
+        try {
+          var d = await post({ action: 'channel_check', channel_id: channelId });
+          if (!d.ok) throw new Error(d.error || '检查失败');
+          applyCheckResult(d.channel);
+        } catch (e) {
+          if (String(e.message).indexOf('频道不存在') !== -1) {
+            // 检查过程中频道被删除，跳过即可
+            done++;
+            continue;
+          }
+          failed = true;
+          stopFlag = true;
+          checkStatus.textContent = '检查出错：' + e.message;
+          return;
+        }
+        done++;
+        render();
+        progress.style.width = Math.round(done / total * 100) + '%';
+        checkStatus.textContent = (autoMode ? '正在自动检查 ' : '正在检查 ') + done + ' / ' + total;
+      }
+    }
+
+    var workers = [];
+    for (var w = 0; w < concurrency; w++) {
+      workers.push(worker());
+    }
+    await Promise.all(workers);
+
+    running = false;
+    checkAllBtn.disabled = false;
+    stopBtn.disabled = true;
+    if (failed) return;
+    checkStatus.textContent = (stopFlag ? '已停止：' : (autoMode ? '今天的自动检查完成：' : '检查完成：')) +
+      '共检查 ' + done + ' 个频道（检查只更新延迟，不会自动删除频道或地址）。';
+  }
+
+  function renderGroups() {
+    groupsWrap.innerHTML = '';
+    dropLine = null;
+    if (!groups.length) {
+      var p = document.createElement('p');
+      p.className = 'empty';
+      p.textContent = '还没有分组，先在上方添加分组或添加频道。';
+      groupsWrap.appendChild(p);
+      return;
+    }
+
+    var collapsed = getCollapsed();
+    for (var gi = 0; gi < groups.length; gi++) {
+      var g = groups[gi];
+      var isCollapsed = !!collapsed[g.name];
+      var box = document.createElement('div');
+      box.className = 'group' + (isCollapsed ? ' collapsed' : '');
+      box.setAttribute('data-group-id', String(g.id));
+
+      var head = document.createElement('div');
+      head.className = 'group-head';
+      head.draggable = true;
+      head.title = '按住拖动排序：蓝色横线为插入位置，松开保存；双击展开 / 收起';
+      var arrow = document.createElement('span');
+      arrow.className = 'arrow';
+      arrow.textContent = isCollapsed ? '▸' : '▾';
+      var grip = document.createElement('span');
+      grip.className = 'grip';
+      grip.textContent = '≡';
+      var gname = document.createElement('span');
+      gname.className = 'gname';
+      gname.textContent = g.name;
+      var gcount = document.createElement('span');
+      gcount.className = 'gcount';
+      gcount.textContent = g.channels.length + ' 个频道';
+
+      /* 分组代理开关：勾选后测速与播放都走代理 */
+      var proxyLabel = document.createElement('label');
+      proxyLabel.className = 'proxy-toggle' + (g.use_proxy ? ' on' : '');
+      proxyLabel.title = '勾选后该分组频道的测速与首页播放都通过代理服务器转发';
+      var proxyCb = document.createElement('input');
+      proxyCb.type = 'checkbox';
+      proxyCb.checked = !!g.use_proxy;
+      proxyCb.addEventListener('change', (function (gid, cb) {
+        return function () { toggleGroupProxy(gid, cb); };
+      })(g.id, proxyCb));
+      var proxyText = document.createElement('span');
+      proxyText.textContent = '代理';
+      proxyLabel.appendChild(proxyCb);
+      proxyLabel.appendChild(proxyText);
+      proxyLabel.addEventListener('dblclick', function (e) { e.stopPropagation(); });
+
+      var delGroup = document.createElement('button');
+      delGroup.type = 'button';
+      delGroup.className = 'ghost tiny';
+      delGroup.textContent = '删除分组';
+      delGroup.addEventListener('click', (function (gid, gn, cnt) {
+        return function () { removeGroup(gid, gn, cnt); };
+      })(g.id, g.name, g.channels.length));
+      head.appendChild(arrow);
+      head.appendChild(grip);
+      head.appendChild(gname);
+      head.appendChild(gcount);
+      head.appendChild(proxyLabel);
+      head.appendChild(delGroup);
+
+      /* 双击展开 / 收起；单击不再切换 */
+      head.addEventListener('dblclick', (function (gn) {
+        return function (e) {
+          var tag = e.target && e.target.tagName;
+          if (tag === 'BUTTON' || tag === 'SELECT' || tag === 'INPUT' || tag === 'A') {
+            return;
+          }
+          if (e.target && e.target.closest && e.target.closest('.proxy-toggle')) {
+            return;
+          }
+          setCollapsed(gn, !getCollapsed()[gn]);
+          render();
+        };
+      })(g.name));
+
+      /* 按住左键拖动分组：记录按下位置，避免从按钮 / 链接开始拖动 */
+      head.addEventListener('mousedown', function (e) {
+        if (e.button !== 0) return;
+        dragOrigin = e.target && e.target.tagName;
+        /* 从代理开关上按下时不允许拖动整个分组 */
+        if (e.target && e.target.closest && e.target.closest('.proxy-toggle')) {
+          dragOrigin = 'INPUT';
+        }
+      });
+      /* 用闭包固定当前分组的 box / id，避免 var 循环变量在事件触发时已指向最后一个分组 */
+      head.addEventListener('dragstart', (function (bx, gid) {
+        return function (e) {
+          var tag = dragOrigin;
+          dragOrigin = null;
+          if (tag === 'BUTTON' || tag === 'SELECT' || tag === 'INPUT' || tag === 'A') {
+            e.preventDefault();
+            return;
+          }
+          draggedBox = bx;
+          dropIndex = -1;
+          for (var k = 0; k < groups.length; k++) {
+            if (String(groups[k].id) === String(gid)) {
+              dropIndex = k;
+              break;
+            }
+          }
+          if (dropIndex < 0) dropIndex = 0;
+          dragRenderPending = false;
+          dropHandled = false;
+          bx.classList.add('dragging');
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = 'move';
+            try { e.dataTransfer.setData('text/plain', String(gid)); } catch (err) {}
+          }
+        };
+      })(box, g.id));
+      head.addEventListener('dragend', (function (bx) {
+        return function () {
+          bx.classList.remove('dragging');
+          var handled = dropHandled;
+          var needRender = dragRenderPending;
+          draggedBox = null;
+          dragRenderPending = false;
+          dropHandled = false;
+          hideDropLine();
+          /* 落在分组区域且已保存：等 saveGroupOrder 渲染；否则立即恢复服务器上的顺序 */
+          if (!handled || needRender) render();
+        };
+      })(box));
+      box.appendChild(head);
+
+      var body = document.createElement('div');
+      body.className = 'group-body';
+
+      if (!g.channels.length) {
+        var emptyTip = document.createElement('p');
+        emptyTip.className = 'group-empty';
+        emptyTip.textContent = '暂无频道，可以在上方添加频道时选择该分组，或用「移动到…」把频道移入。';
+        body.appendChild(emptyTip);
+      }
+
+      for (var ci = 0; ci < g.channels.length; ci++) {
+        var ch = g.channels[ci];
+        var chBox = document.createElement('div');
+        chBox.className = 'channel';
+
+        var chHead = document.createElement('div');
+        chHead.className = 'channel-head';
+        var selCb = document.createElement('input');
+        selCb.type = 'checkbox';
+        selCb.className = 'chk';
+        selCb.title = '勾选后可批量移动 / 删除';
+        selCb.checked = !!selectedIds[ch.id];
+        selCb.addEventListener('change', function (cid, box) {
+          return function () {
+            if (box.checked) selectedIds[cid] = true;
+            else delete selectedIds[cid];
+            updateBatchInfo();
+          };
+        }(ch.id, selCb));
+        chHead.appendChild(selCb);
+
+        var cname = document.createElement('span');
+        cname.className = 'cname';
+        cname.textContent = ch.name;
+
+        var lat = document.createElement('span');
+        lat.className = 'lat ' + latClass(ch.latency);
+        lat.textContent = latText(ch.latency);
+        lat.title = '检查时间：' + (ch.checked_at || '未检查');
+
+        var spacer = document.createElement('span');
+        spacer.className = 'spacer';
+
+        chHead.appendChild(cname);
+        chHead.appendChild(lat);
+        chHead.appendChild(spacer);
+
+        if (groups.length > 1) {
+          chHead.appendChild(makeMoveSelect(g.id, g.name, ch.id));
+        }
+
+        var checkBtn = document.createElement('button');
+        checkBtn.type = 'button';
+        checkBtn.className = 'ghost tiny';
+        checkBtn.textContent = '检查';
+        checkBtn.addEventListener('click', (function (cid, cnm, btn) {
+          return function () { checkSingle(cid, cnm, btn); };
+        })(ch.id, ch.name, checkBtn));
+        chHead.appendChild(checkBtn);
+
+        var delCh = document.createElement('button');
+        delCh.type = 'button';
+        delCh.className = 'danger tiny';
+        delCh.textContent = '删除频道';
+        delCh.addEventListener('click', (function (cid, cnm) {
+          return function () { removeChannel(cid, cnm); };
+        })(ch.id, ch.name));
+        chHead.appendChild(delCh);
+        chBox.appendChild(chHead);
+
+        for (var ui = 0; ui < ch.urls.length; ui++) {
+          (function (url) {
+            var row = document.createElement('div');
+            row.className = 'url-row';
+            var textWrap = document.createElement('span');
+            textWrap.className = 'url-text';
+            var a = document.createElement('a');
+            a.href = url.url;
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            a.textContent = url.url;
+            var uLat = document.createElement('span');
+            uLat.className = 'url-lat ' + urlLatClass(url);
+            uLat.textContent = urlLatText(url);
+            var delUrl = document.createElement('button');
+            delUrl.type = 'button';
+            delUrl.className = 'ghost tiny';
+            delUrl.textContent = '删除';
+            delUrl.addEventListener('click', function () { removeUrl(url.id, url.url); });
+            textWrap.appendChild(a);
+            textWrap.appendChild(uLat);
+            row.appendChild(textWrap);
+            row.appendChild(delUrl);
+            chBox.appendChild(row);
+          })(ch.urls[ui]);
+        }
+
+        body.appendChild(chBox);
+      }
+      box.appendChild(body);
+      groupsWrap.appendChild(box);
+    }
+
+    /* 拖动时显示插入位置的蓝色横线 */
+    dropLine = document.createElement('div');
+    dropLine.className = 'drop-line';
+    groupsWrap.appendChild(dropLine);
+  }
+
+  function render(preferredGroup) {
+    /* 拖动过程中不能重建列表，否则拖动中的元素会被替换掉；等拖动结束后再刷新 */
+    if (draggedBox) return;
+    pruneSelection();
+    var scrollY = window.scrollY || window.pageYOffset || 0;
+    renderGroupOptions(preferredGroup);
+    renderGroups();
+    window.scrollTo(0, scrollY);
+    summary.textContent = groups.length
+      ? '共 ' + groups.length + ' 个分组 / ' + channelCount(groups) + ' 个频道'
+      : '暂无数据';
+  }
+
+  async function load() {
+    try {
+      var d = await post({ action: 'available_list' });
+      if (!d.ok) throw new Error(d.error || '加载失败');
+      groups = d.groups || [];
+      if (typeof d.threshold === 'number') threshold = d.threshold;
+      render();
+    } catch (e) {
+      groupsWrap.innerHTML = '';
+      var p = document.createElement('p');
+      p.className = 'empty';
+      p.textContent = '加载失败：' + e.message;
+      groupsWrap.appendChild(p);
+    }
+  }
+
+  /* 根据鼠标位置计算插入点，并显示插入到哪两个分组之间的蓝色横线 */
+  function updateDropIndicator(clientY) {
+    if (!dropLine) return;
+    var boxes = groupsWrap.querySelectorAll('.group');
+    var n = boxes.length;
+    var dragAt = -1;
+    for (var i = 0; i < n; i++) {
+      if (boxes[i] === draggedBox) { dragAt = i; break; }
+    }
+
+    /* 以当前完整布局的边界为准：数出鼠标位于第几个分组之前 */
+    var k = 0;
+    while (k < n) {
+      var r = boxes[k].getBoundingClientRect();
+      if (clientY < r.top + r.height / 2) break;
+      k++;
+    }
+
+    /* 插入到“去掉被拖动分组后的列表”中的位置 */
+    dropIndex = dragAt >= 0 && k > dragAt ? k - 1 : k;
+
+    var wrapRect = groupsWrap.getBoundingClientRect();
+    var y;
+    if (k === 0) {
+      y = boxes[0].getBoundingClientRect().top - 2;
+    } else if (k === n) {
+      y = boxes[n - 1].getBoundingClientRect().bottom + 2;
+    } else {
+      y = (boxes[k - 1].getBoundingClientRect().bottom + boxes[k].getBoundingClientRect().top) / 2;
+    }
+    dropLine.style.display = 'block';
+    dropLine.style.top = Math.max(0, y - wrapRect.top) + 'px';
+  }
+
+  function hideDropLine() {
+    if (dropLine) dropLine.style.display = 'none';
+  }
+
+  groupsWrap.addEventListener('dragover', function (e) {
+    if (!draggedBox) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    updateDropIndicator(e.clientY);
+  });
+
+  groupsWrap.addEventListener('drop', function (e) {
+    if (!draggedBox) return;
+    e.preventDefault();
+    dropHandled = true;
+    hideDropLine();
+    var dragId = draggedBox.getAttribute('data-group-id');
+    var ids = [];
+    for (var i = 0; i < groups.length; i++) {
+      if (String(groups[i].id) !== dragId) ids.push(String(groups[i].id));
+    }
+    var idx = Math.max(0, Math.min(dropIndex, ids.length));
+    ids.splice(idx, 0, dragId);
+    var current = [];
+    for (var j = 0; j < groups.length; j++) current.push(String(groups[j].id));
+    /* 顺序没变化就不请求服务器（交给 dragend 刷新列表） */
+    if (ids.join(',') === current.join(',')) {
+      dropHandled = false;
+      return;
+    }
+    saveGroupOrder(ids.join(','));
+  });
+
+  groupSelect.addEventListener('change', toggleNewGroup);
+  createGroupBtn.addEventListener('click', createGroup);
+  newGroupName.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') createGroup();
+  });
+
+  addBtn.addEventListener('click', async function () {
+    var group = groupSelect.value;
+    if (group === '__new__') {
+      group = newGroupInput.value.trim();
+      if (!group) {
+        setMsg(addMsg, '请输入新分组名称', true);
+        return;
+      }
+    }
+    var name = nameInput.value.trim();
+    var urls = urlsInput.value.trim();
+    if (!name) { setMsg(addMsg, '请输入频道名称', true); return; }
+    if (!urls) { setMsg(addMsg, '请输入播放地址', true); return; }
+
+    addBtn.disabled = true;
+    setMsg(addMsg, '正在保存…');
+    try {
+      var d = await post({ action: 'available_add', group: group, name: name, urls: urls });
+      if (!d.ok) throw new Error(d.error || '保存失败');
+      groups = d.groups || [];
+      render(group);
+      nameInput.value = '';
+      urlsInput.value = '';
+      newGroupInput.value = '';
+      setMsg(addMsg, d.message || '已保存');
+    } catch (e) {
+      setMsg(addMsg, '保存失败：' + e.message, true);
+    } finally {
+      addBtn.disabled = false;
+    }
+  });
+
+  urlsInput.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      addBtn.click();
+    }
+  });
+
+  checkAllBtn.addEventListener('click', function () { checkAll(); });
+  stopBtn.addEventListener('click', function () {
+    stopFlag = true;
+    checkStatus.textContent = '正在停止…';
+  });
+
+  load();
+})();
+</script>
+</body>
+</html>

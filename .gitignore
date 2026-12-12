@@ -1,0 +1,23 @@
+# Local runtime data: database, channels, playlists, uploaded files
+/data/
+/list/
+/sources/
+/legacy-php/
+
+# Rust build output and runtime files
+/rust/target/
+/rust/server.log
+/rust/quit.flag
+/rust/tools/preview.png
+
+# databases / sqlite side files
+*.db
+*.db-wal
+*.db-shm
+
+# Python caches
+__pycache__/
+*.pyc
+
+# Windows artifact created by a stray redirect
+/nul

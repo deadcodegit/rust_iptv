@@ -1,0 +1,1104 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IPTV 列表管理</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #f3f4f6; color: #1f2937;
+    font: 14px/1.5 -apple-system, "Segoe UI", "Microsoft YaHei", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  header {
+    background: #111827; color: #f9fafb; padding: 14px 24px;
+    display: flex; align-items: center; gap: 16px;
+  }
+  header h1 { font-size: 17px; margin: 0; font-weight: 600; }
+  header .spacer { flex: 1; }
+  header a { color: #93c5fd; text-decoration: none; font-size: 13px; }
+  header a:hover { text-decoration: underline; }
+  main { max-width: 1200px; margin: 0 auto; padding: 20px 16px 48px; }
+  .notice { padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; font-size: 13px; }
+  .notice.ok { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+  .notice.err { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 18px; }
+  .card h2 { margin: 0 0 14px; font-size: 15px; font-weight: 600; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .hint { color: #6b7280; font-size: 12px; margin: 10px 0 0; }
+  code { background: #f3f4f6; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+  input[type=file] { flex: 1; min-width: 180px; font-size: 13px; }
+  select {
+    width: 100%; padding: 9px 10px; border: 1px solid #d1d5db; border-radius: 8px;
+    background: #fff; font-size: 13px; margin-bottom: 10px;
+  }
+  input[type=number] {
+    width: 120px; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 13px;
+  }
+  button {
+    padding: 9px 16px; border: 0; border-radius: 8px; font-size: 13px; cursor: pointer;
+    background: #2563eb; color: #fff;
+  }
+  button:hover { background: #1d4ed8; }
+  button:disabled { background: #9ca3af; cursor: not-allowed; }
+  button.ghost { background: #e5e7eb; color: #374151; }
+  button.ghost:hover { background: #d1d5db; }
+  button.danger { background: #dc2626; }
+  button.danger:hover { background: #b91c1c; }
+  button.tiny { padding: 4px 10px; font-size: 12px; border-radius: 6px; }
+  .proxy-opt {
+    display: inline-flex; align-items: center; gap: 5px; font-size: 13px;
+    color: #374151; cursor: pointer; user-select: none;
+  }
+  .proxy-opt input { margin: 0; cursor: pointer; }
+  .proxy-opt input:disabled { cursor: not-allowed; }
+  .proxy-state { font-size: 12px; color: #6b7280; }
+  .proxy-state a { color: #2563eb; text-decoration: none; }
+  .proxy-state a:hover { text-decoration: underline; }
+  .file-info { color: #4b5563; font-size: 13px; margin: 4px 0 12px; }
+  .file-info b { color: #111827; }
+  .stats { display: flex; gap: 22px; flex-wrap: wrap; margin-bottom: 10px; }
+  .stat { font-size: 13px; color: #6b7280; }
+  .stat .v { display: block; font-size: 18px; color: #111827; font-weight: 600; }
+  .stat .v.ok { color: #059669; }
+  .stat .v.bad { color: #dc2626; }
+  .progress-wrap { height: 8px; background: #e5e7eb; border-radius: 999px; overflow: hidden; margin: 12px 0 8px; }
+  #progress { height: 100%; width: 0; background: #2563eb; transition: width .2s; }
+  #statusText { font-size: 13px; color: #4b5563; min-height: 20px; margin-bottom: 12px; }
+  .table-wrap { max-height: 62vh; overflow: auto; border: 1px solid #e5e7eb; border-radius: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  thead th {
+    position: sticky; top: 0; background: #f9fafb; z-index: 1; text-align: left;
+    padding: 9px 10px; border-bottom: 1px solid #e5e7eb; color: #374151; font-weight: 600;
+  }
+  tbody td { padding: 7px 10px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
+  tbody tr:hover { background: #fafafa; }
+  td.num { white-space: nowrap; color: #6b7280; }
+  td.name { min-width: 120px; }
+  td.url { word-break: break-all; max-width: 460px; }
+  td.url a { color: #2563eb; text-decoration: none; }
+  td.url a:hover { text-decoration: underline; }
+  td.msg { color: #9ca3af; max-width: 220px; }
+  td.num.fast { color: #059669; font-weight: 600; }
+  td.num.mid { color: #d97706; font-weight: 600; }
+  td.num.slow { color: #dc2626; font-weight: 600; }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; white-space: nowrap; }
+  .badge.on { background: #d1fae5; color: #065f46; }
+  .badge.off { background: #fee2e2; color: #991b1b; }
+  .badge.skip { background: #e5e7eb; color: #374151; }
+  .badge.db { background: #dbeafe; color: #1e40af; }
+  .badge.run { background: #dbeafe; color: #1e40af; }
+  .list-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .list-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
+  .list-head .spacer { flex: 1; }
+  .pct { display: inline-block; width: 100px; height: 6px; background: #e5e7eb; border-radius: 999px; overflow: hidden; vertical-align: middle; margin-right: 6px; }
+  .pct > i { display: block; height: 100%; width: 0; background: #2563eb; transition: width .2s; }
+  td.scan-ok { color: #059669; }
+  td.scan-fail { color: #dc2626; }
+  .scan-note { color: #b45309; font-size: 11.5px; }
+  .file-link { color: #1d4ed8; cursor: pointer; }
+  .file-link:hover { text-decoration: underline; }
+  .badge.dead { background: #fee2e2; color: #991b1b; }
+  .badge.bl { background: #374151; color: #f9fafb; }
+  .empty { color: #9ca3af; text-align: center; padding: 26px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>IPTV 列表管理</h1>
+  <div class="spacer"></div>
+  <a href="index.php">返回首页播放器</a>
+  <a href="available.php">可用频道管理</a>
+  <a href="deleted.php">已删除频道</a>
+  <a href="proxy.php">代理设置</a>
+  <a href="list.php">查看合并列表</a>
+  <a href="logout.php">退出登录</a>
+</header>
+<main>
+{% if has_notice %}
+  <div class="notice {% if notice_err %}err{% else %}ok{% endif %}">{{ notice }}</div>
+{% endif %}
+
+  <div class="grid">
+    <section class="card">
+      <h2>上传地址文件</h2>
+      <form action="manage.php" method="post" enctype="multipart/form-data">
+        <div class="row">
+          <input type="file" name="file" accept=".txt,.m3u,.m3u8" required>
+          <button type="submit">上传到 pending</button>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <label class="proxy-opt" title="勾选后该文件在手动检查和每日后台扫描时都通过代理服务器检测">
+            <input type="checkbox" name="use_proxy" value="1"{% if proxy_disabled %} disabled{% endif %}> 检测时走代理
+          </label>
+          <span class="proxy-state">
+{% if proxy_ready %}
+            将使用 {{ proxy_desc }}
+{% else %}
+            未配置代理 · <a href="proxy.php">去设置</a>
+{% endif %}
+          </span>
+        </div>
+      </form>
+      <p class="hint">
+        支持 <code>.txt</code> 以及 <code>.m3u/.m3u8</code>（自动转换为 TXT），最大 5 MB。<br>
+        文件格式：<code>频道名,地址1#备用地址2</code>，上传后保存到 <code>list/pending/</code>。
+        勾选「检测时走代理」后，该文件的手动检查和每日自动扫描都会经代理服务器。
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>选择文件并检查</h2>
+      <select id="fileSelect">
+        <option value="">— 请选择文件 —</option>
+{% if has_pending %}
+        <optgroup label="待检查（list/pending）">
+{% for f in pending_files %}
+          <option value="{{ f.path }}">{{ f.name }}（{{ f.size }}）</option>
+{% endfor %}
+        </optgroup>
+{% endif %}
+{% if has_list %}
+        <optgroup label="已发布（list）">
+{% for f in list_files %}
+          <option value="{{ f.path }}">{{ f.name }}（{{ f.size }}）</option>
+{% endfor %}
+        </optgroup>
+{% endif %}
+
+      </select>
+      <div class="file-info" id="fileInfo">选择文件后显示行数与地址数。</div>
+      <div class="row">
+        <label for="limitInput" style="color:#4b5563;font-size:13px">最多检查行数</label>
+        <input type="number" id="limitInput" min="0" step="1" placeholder="0 = 全部">
+        <label class="proxy-opt" title="勾选后本次文件检查的地址都通过代理服务器探测">
+          <input type="checkbox" id="proxyCheck"{% if proxy_default_checked %} checked{% endif %}{% if proxy_disabled %} disabled{% endif %}> 走代理
+        </label>
+        <span class="proxy-state">
+{% if proxy_ready %}
+          {{ proxy_desc }} · <a href="proxy.php">代理设置</a>
+{% else %}
+          未配置代理 · <a href="proxy.php">去设置</a>
+{% endif %}
+        </span>
+        <button id="startBtn" disabled>开始检查</button>
+        <button id="stopBtn" class="ghost" disabled>停止</button>
+        <button id="clearBtn" class="ghost">清空结果</button>
+        <button id="deleteBtn" class="danger" style="display:none">删除文件</button>
+      </div>
+      <p class="hint">
+        下拉列出 <code>list/pending</code> 中的所有文件；<code>.m3u/.m3u8</code>（或带 <code>#EXTM3U</code> 头的文件）按 M3U 解析，其它文件按 TXT 解析。<br>
+        检查时单个地址超过 {{ probe_ms }} ms 仍未返回数据会终止并按不可用处理（拿到数据后立即停止下载，不会把直播流整个拉下来）；<b>数据库中已存在的地址直接跳过、不再探测，也不会追加到可用频道</b>（标为「已在库」，已标记删除的地址标为「已删除」）；在「可用频道管理」删除或「已删除频道」彻底删除的频道和地址会进入黑名单，扫描到同名频道或地址时直接跳过（标为「黑名单」），手动重新添加/恢复会解除黑名单；检查出的新可用地址自动写入 SQLite 数据库：已有同名可用频道时追加到该频道，否则新建到「未分组」；同名频道已在「已删除频道」中的行会整行跳过。首页播放器读取该数据库。
+        检查结果只用于展示和写入可用库，<b>不会修改或删除文件中的任何链接</b>。
+        勾选「走代理」后本次检查的所有地址都通过代理服务器探测（代理地址在 <a href="proxy.php">代理设置</a> 页面配置）；选择文件时会自动带入该文件上传时保存的代理设置。
+        当前已有 <b>{{ available_count }}</b> 个可用频道。
+      </p>
+    </section>
+  </div>
+
+  <section class="card" style="margin-bottom:16px">
+    <div class="list-head">
+      <h2>待检查文件（list/pending）</h2>
+      <span class="proxy-state" id="scanSummary"></span>
+      <span class="spacer"></span>
+      <button type="button" id="scanNowBtn" class="ghost">立即扫描</button>
+      <button type="button" id="scanScheduleBtn" class="ghost">启用每日定时扫描</button>
+    </div>
+    <div class="file-info" id="scanPhase"></div>
+    <div class="table-wrap" style="max-height:44vh">
+      <table>
+        <thead>
+          <tr>
+            <th>文件</th>
+            <th style="width:72px">代理检查</th>
+            <th style="width:82px">大小</th>
+            <th style="width:84px">状态</th>
+            <th style="width:180px">进度</th>
+            <th style="width:120px">可用 / 失败</th>
+            <th style="width:150px">完成时间</th>
+            <th style="width:64px">检查</th>
+            <th style="width:64px">删除</th>
+          </tr>
+        </thead>
+        <tbody id="scanTbody">
+          <tr><td colspan="9" class="empty">加载中…</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="hint">
+      后台任务每天检测一次（当天已扫描过会自动跳过）：检测 <code>list/pending</code> 中的链接是否有效、以及所有可用频道的延迟；
+      <b>检测失败的链接不会从文件中删除</b>。列表中的「代理检查」勾选可随时修改该文件检测时是否走代理（立即保存，手动检查和每日扫描都会使用）。
+      <b>点击文件名</b>可在页面下方的检查结果区域查看该文件最近一次每日扫描的逐行结果（只读）。
+      没有装 Windows 计划任务时，可点「立即扫描」或运行 <code>iptv-server.exe --scan-once</code>。
+    </p>
+  </section>
+
+  <section class="card">
+    <div class="stats">
+      <div class="stat">已检查行<span class="v" id="statLines">0</span></div>
+      <div class="stat">已检查地址<span class="v" id="statUrls">0</span></div>
+      <div class="stat">可用<span class="v ok" id="statOk">0</span></div>
+      <div class="stat">不可用<span class="v bad" id="statFail">0</span></div>
+      <div class="stat">平均延迟<span class="v" id="statAvg">—</span></div>
+      <div class="stat">新写入可用库<span class="v" id="statSaved">0</span></div>
+    </div>
+    <div class="progress-wrap"><div id="progress"></div></div>
+    <div id="statusText">等待开始。</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:52px">行</th>
+            <th style="width:150px">名称</th>
+            <th>地址</th>
+            <th style="width:74px">状态</th>
+            <th style="width:84px">延迟</th>
+            <th style="width:64px">HTTP</th>
+            <th style="width:180px">说明</th>
+          </tr>
+        </thead>
+        <tbody id="tbody">
+          <tr><td colspan="7" class="empty">暂无结果</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<script>
+(function () {
+  var BATCH = 2;
+  var PENDING = {{ pending_json|safe }};
+  var INITIAL_SCAN = {{ initial_scan_json|safe }};
+  var SCAN_LAST_DATE = {{ scan_last_date_json|safe }};
+  var select = document.getElementById('fileSelect');
+  var fileInfo = document.getElementById('fileInfo');
+  var limitInput = document.getElementById('limitInput');
+  var proxyCheck = document.getElementById('proxyCheck');
+  var startBtn = document.getElementById('startBtn');
+  var stopBtn = document.getElementById('stopBtn');
+  var clearBtn = document.getElementById('clearBtn');
+  var deleteBtn = document.getElementById('deleteBtn');
+  var tbody = document.getElementById('tbody');
+  var progress = document.getElementById('progress');
+  var statusEl = document.getElementById('statusText');
+  var scanNowBtn = document.getElementById('scanNowBtn');
+  var scanScheduleBtn = document.getElementById('scanScheduleBtn');
+  var scanSummary = document.getElementById('scanSummary');
+  var scanPhase = document.getElementById('scanPhase');
+  var scanTbody = document.getElementById('scanTbody');
+  var statEls = {
+    lines: document.getElementById('statLines'),
+    urls: document.getElementById('statUrls'),
+    ok: document.getElementById('statOk'),
+    fail: document.getElementById('statFail'),
+    avg: document.getElementById('statAvg'),
+    saved: document.getElementById('statSaved')
+  };
+
+  var state = {
+    path: '',
+    info: null,
+    running: false,
+    stop: false,
+    stats: null,
+    runSeq: 0
+  };
+
+  function newStats() {
+    return { lines: 0, urls: 0, ok: 0, fail: 0, skipped: 0, dbSkipped: 0, blSkipped: 0, msSum: 0, msCount: 0, saved: 0 };
+  }
+
+  function post(params) {
+    var parts = [];
+    for (var k in params) {
+      if (Object.prototype.hasOwnProperty.call(params, k)) {
+        parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(params[k]));
+      }
+    }
+    return fetch('manage_api.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+      body: parts.join('&')
+    }).then(function (res) {
+      return res.json().catch(function () {
+        throw new Error('服务器返回了无法解析的内容');
+      });
+    });
+  }
+
+  function fmtSize(n) {
+    n = Number(n) || 0;
+    if (n >= 1048576) return (n / 1048576).toFixed(2) + ' MB';
+    if (n >= 1024) return (n / 1024).toFixed(1) + ' KB';
+    return n + ' B';
+  }
+
+  function clearTable() {
+    tbody.innerHTML = '<tr><td colspan="7" class="empty">暂无结果</td></tr>';
+  }
+
+  function updateStats() {
+    var s = state.stats;
+    statEls.lines.textContent = s.lines;
+    statEls.urls.textContent = s.urls;
+    statEls.ok.textContent = s.ok;
+    statEls.fail.textContent = s.fail;
+    statEls.avg.textContent = s.msCount ? Math.round(s.msSum / s.msCount) + ' ms' : '—';
+    statEls.saved.textContent = s.saved;
+  }
+
+  function addRow(index, name, url, probe, forcedError) {
+    if (tbody.querySelector('.empty')) tbody.innerHTML = '';
+    var tr = document.createElement('tr');
+    var tdIndex = document.createElement('td');
+    tdIndex.className = 'num';
+    tdIndex.textContent = index;
+    var tdName = document.createElement('td');
+    tdName.className = 'name';
+    tdName.textContent = name;
+    var tdUrl = document.createElement('td');
+    tdUrl.className = 'url';
+    if (url) {
+      if (/^https?:\/\//i.test(url)) {
+        var a = document.createElement('a');
+        a.href = url;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.textContent = url;
+        tdUrl.appendChild(a);
+      } else {
+        tdUrl.textContent = url;
+      }
+    } else {
+      tdUrl.textContent = '—';
+    }
+    var tdStatus = document.createElement('td');
+    var tdMs = document.createElement('td');
+    tdMs.className = 'num';
+    var tdCode = document.createElement('td');
+    tdCode.className = 'num';
+    var tdMsg = document.createElement('td');
+    tdMsg.className = 'msg';
+
+    if (probe && probe.skipped) {
+      tdStatus.innerHTML = '<span class="badge skip">跳过</span>';
+      tdMsg.textContent = forcedError || '';
+    } else if (probe && probe.bl_skip) {
+      tdStatus.innerHTML = '<span class="badge bl">黑名单</span>';
+      tdMsg.textContent = forcedError || probe.error || '';
+    } else if (probe && probe.db_skip) {
+      tdStatus.innerHTML = probe.db_status === 'dead'
+        ? '<span class="badge dead">已删除</span>'
+        : '<span class="badge db">已在库</span>';
+      tdMsg.textContent = forcedError || probe.error || '';
+    } else if (!probe) {
+      tdStatus.innerHTML = '<span class="badge off">无地址</span>';
+    } else if (probe.ok) {
+      tdStatus.innerHTML = '<span class="badge on">可用</span>';
+      tdMs.textContent = probe.ms + ' ms';
+      tdMs.className += probe.ms < 500 ? ' fast' : (probe.ms < {{ fast_ms }} ? ' mid' : ' slow');
+      tdCode.textContent = probe.http_code || '';
+    } else {
+      tdStatus.innerHTML = '<span class="badge off">不可用</span>';
+      tdMs.textContent = probe.ms ? probe.ms + ' ms' : '—';
+      tdCode.textContent = probe.http_code || '';
+      tdMsg.textContent = forcedError || probe.error || '';
+    }
+
+    tr.appendChild(tdIndex);
+    tr.appendChild(tdName);
+    tr.appendChild(tdUrl);
+    tr.appendChild(tdStatus);
+    tr.appendChild(tdMs);
+    tr.appendChild(tdCode);
+    tr.appendChild(tdMsg);
+    tbody.appendChild(tr);
+  }
+
+  function withQuality(name, q) {
+    var text = name || '';
+    if (!q || !q.length) return text;
+    return text + ' [' + q.join('][') + ']';
+  }
+
+  function renderItem(item) {
+    state.stats.lines++;
+    /* 频道已在已删除列表：不检查地址 */
+    if (item.skipped) {
+      state.stats.skipped++;
+      addRow(item.index, withQuality(item.name, item.quality), '', { skipped: true }, item.reason || '频道已在「已删除频道」中，跳过检查');
+      return;
+    }
+    var urls = item.urls || [];
+    if (!urls.length) {
+      addRow(item.index, withQuality(item.name, item.quality), '', null, '');
+      return;
+    }
+    for (var i = 0; i < urls.length; i++) {
+      var u = urls[i];
+      state.stats.urls++;
+      if (u.bl_skip) {
+        /* 黑名单地址：不检查、不写入 */
+        state.stats.blSkipped++;
+        addRow(item.index, i === 0 ? withQuality(item.name, item.quality) : '', u.url, u, '');
+        continue;
+      }
+      if (u.db_skip) {
+        /* 数据库中已有的地址：不计数、不检查 */
+        state.stats.dbSkipped++;
+        addRow(item.index, i === 0 ? withQuality(item.name, item.quality) : '', u.url, u, '');
+        continue;
+      }
+      if (u.ok) {
+        state.stats.ok++;
+        if (typeof u.ms === 'number') {
+          state.stats.msSum += u.ms;
+          state.stats.msCount++;
+        }
+      } else {
+        state.stats.fail++;
+      }
+      addRow(item.index, i === 0 ? withQuality(item.name, item.quality) : '', u.url, u, '');
+    }
+  }
+
+  async function loadInfo() {
+    if (!state.path) {
+      fileInfo.textContent = '选择文件后显示行数与地址数。';
+      startBtn.disabled = true;
+      deleteBtn.style.display = 'none';
+      return;
+    }
+    fileInfo.textContent = '正在读取文件信息…';
+    try {
+      var d = await post({ action: 'info', path: state.path });
+      if (!d.ok) throw new Error(d.error || '读取失败');
+      state.info = d;
+      fileInfo.innerHTML = '共 <b>' + d.lines + '</b> 行 / <b>' + d.urls + '</b> 个地址 / ' + fmtSize(d.size) +
+        ' · ' + (d.pending ? '待检查' : '已发布') +
+        (d.use_proxy ? ' · 检测时走代理' : '');
+      /* 带入该文件上传时保存的代理设置 */
+      if (proxyCheck && !proxyCheck.disabled) {
+        proxyCheck.checked = !!d.use_proxy;
+      }
+      startBtn.disabled = false;
+      deleteBtn.style.display = d.pending ? '' : 'none';
+    } catch (e) {
+      state.info = null;
+      fileInfo.textContent = '读取失败：' + e.message;
+      startBtn.disabled = true;
+      deleteBtn.style.display = 'none';
+    }
+  }
+
+  async function startCheck() {
+    if (!state.path || state.running) return;
+    var limit = parseInt(limitInput.value, 10);
+    if (isNaN(limit) || limit < 0) limit = 0;
+
+    var proxyAvailable = !!(proxyCheck && !proxyCheck.disabled);
+    var useProxy = !!(proxyCheck && proxyCheck.checked && proxyAvailable);
+    var proxyTag = useProxy ? '（经代理）' : '';
+    state.running = true;
+    state.stop = false;
+    state.stats = newStats();
+    clearTable();
+    updateStats();
+    progress.style.width = '0%';
+    startBtn.disabled = true;
+    stopBtn.disabled = false;
+    select.disabled = true;
+    deleteBtn.disabled = true;
+    if (proxyCheck) proxyCheck.disabled = true;
+
+    var start = 0;
+    var target = 0;
+    statusEl.textContent = '准备检查' + proxyTag + '…';
+
+    try {
+      while (!state.stop) {
+        var d = await post({ action: 'check', path: state.path, start: start, count: BATCH, use_proxy: useProxy ? 1 : 0 });
+        if (!d.ok) throw new Error(d.error || '检查失败');
+        target = limit > 0 ? Math.min(d.total, limit) : d.total;
+        for (var i = 0; i < d.items.length; i++) {
+          renderItem(d.items[i]);
+        }
+        start += d.items.length;
+        state.stats.saved += d.saved || 0;
+        updateStats();
+
+        var doneCount = Math.min(start, target);
+        progress.style.width = (target > 0 ? Math.min(100, doneCount / target * 100) : 100) + '%';
+        statusEl.textContent = '进度 ' + doneCount + ' / ' + target + ' 行' + proxyTag +
+          (state.stats.saved ? ' · 已写入可用库 ' + state.stats.saved + ' 条' : '') +
+          (state.stats.dbSkipped ? ' · 跳过已有地址 ' + state.stats.dbSkipped + ' 条' : '') +
+          (state.stats.blSkipped ? ' · 跳过黑名单地址 ' + state.stats.blSkipped + ' 条' : '') +
+          (state.stats.skipped ? ' · 跳过已删除频道 ' + state.stats.skipped + ' 个' : '');
+        if (d.done || start >= target || start >= d.total) break;
+      }
+      statusEl.textContent = state.stop
+        ? '已停止' + proxyTag + '，共检查 ' + start + ' 行'
+        : '检查完成' + proxyTag + '，共检查 ' + start + ' 行' + (state.stats.saved ? '，写入可用库 ' + state.stats.saved + ' 条地址' : '') +
+          (state.stats.dbSkipped ? '，跳过已有地址 ' + state.stats.dbSkipped + ' 条' : '') +
+          (state.stats.blSkipped ? '，跳过黑名单地址 ' + state.stats.blSkipped + ' 条' : '') +
+          (state.stats.skipped ? '，跳过已删除频道 ' + state.stats.skipped + ' 个' : '');
+    } catch (e) {
+      statusEl.textContent = '出错：' + e.message;
+    } finally {
+      state.running = false;
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+      select.disabled = false;
+      deleteBtn.disabled = false;
+      if (proxyCheck && proxyAvailable) proxyCheck.disabled = false;
+    }
+  }
+
+  select.addEventListener('change', function () {
+    state.path = select.value;
+    loadInfo();
+  });
+
+  startBtn.addEventListener('click', startCheck);
+
+  stopBtn.addEventListener('click', function () {
+    state.stop = true;
+    statusEl.textContent = '正在停止…';
+  });
+
+  clearBtn.addEventListener('click', function () {
+    if (state.running) return;
+    clearTable();
+    state.stats = newStats();
+    updateStats();
+    progress.style.width = '0%';
+    statusEl.textContent = '等待开始。';
+  });
+
+  deleteBtn.addEventListener('click', async function () {
+    if (!state.path) return;
+    if (!confirm('确定删除文件？\n' + state.path + '\n删除后不可恢复。')) return;
+    try {
+      var d = await post({ action: 'delete', path: state.path });
+      if (!d.ok) throw new Error(d.error || '删除失败');
+      location.href = 'manage.php?msg=' + encodeURIComponent('已删除 ' + state.path) + '&type=ok';
+    } catch (e) {
+      alert('删除失败：' + e.message);
+    }
+  });
+
+  /* ---------------- 待检查文件列表 / 每日扫描进度 ---------------- */
+  var scanState = INITIAL_SCAN || {};
+  var scanLastDate = SCAN_LAST_DATE || '';
+  var scanRunFlag = !!scanState.running;
+
+  function fileStatusInfo(fs) {
+    if (!fs) return { text: '未扫描', cls: 'skip', pct: 0 };
+    if (fs.status === 'running') return { text: '扫描中', cls: 'run', pct: fs.percent || 0 };
+    if (fs.status === 'queued') return { text: '排队中', cls: 'skip', pct: 0 };
+    if (fs.status === 'done') return { text: '完成', cls: 'on', pct: 100 };
+    if (fs.status === 'error') return { text: '出错', cls: 'off', pct: fs.percent || 0 };
+    return { text: String(fs.status || '未知'), cls: 'skip', pct: fs.percent || 0 };
+  }
+
+  function renderScan() {
+    var files = scanState.files || {};
+    var ch = scanState.channels || {};
+    var running = scanRunFlag;
+
+    /* 顶部汇总 */
+    if (running) {
+      if (scanState.phase === 'channels') {
+        scanSummary.textContent = '正在检测可用频道 ' + (ch.checked || 0) + ' / ' + (ch.total || 0) +
+          '（' + (ch.percent || 0) + '%）';
+      } else {
+        var cur = files[scanState.current];
+        scanSummary.textContent = '正在检测文件' + (scanState.current ? '：' + scanState.current : '…') +
+          (cur ? '（' + (cur.percent || 0) + '%）' : '');
+      }
+    } else if (scanState.error) {
+      scanSummary.textContent = '上次扫描出错：' + scanState.error;
+    } else if (scanLastDate) {
+      scanSummary.textContent = '上次完成：' + scanLastDate;
+    } else {
+      scanSummary.textContent = '尚未扫描';
+    }
+
+    /* 阶段/结果说明 */
+    if (running && scanState.phase === 'channels') {
+      scanPhase.textContent = '文件检测已完成，正在检测可用频道的有效性 / 延迟 ' +
+        (ch.checked || 0) + ' / ' + (ch.total || 0) +
+        ' · 正常 ' + (ch.ok || 0) + ' · 异常 ' + (ch.unhealthy || 0) +
+        (ch.skipped ? ' · 跳过 ' + ch.skipped + '（代理未配置）' : '');
+    } else if (running) {
+      scanPhase.textContent = '正在后台扫描 list/pending 中的文件，检测失败的链接不会从文件中删除。';
+    } else if (scanState.finished_at) {
+      scanPhase.textContent = '最近一次扫描完成于 ' + scanState.finished_at +
+        (ch.total ? ' · 可用频道 ' + (ch.ok || 0) + ' 正常 / ' + (ch.unhealthy || 0) + ' 异常（未删除）' : '');
+    } else {
+      scanPhase.textContent = '还没有扫描记录，可点「立即扫描」手动执行。';
+    }
+
+    /* 文件列表 */
+    scanTbody.innerHTML = '';
+    if (!PENDING.length) {
+      var trEmpty = document.createElement('tr');
+      var tdEmpty = document.createElement('td');
+      tdEmpty.colSpan = 9;
+      tdEmpty.className = 'empty';
+      tdEmpty.textContent = 'list/pending 中还没有文件';
+      trEmpty.appendChild(tdEmpty);
+      scanTbody.appendChild(trEmpty);
+      return;
+    }
+
+    for (var i = 0; i < PENDING.length; i++) {
+      var f = PENDING[i];
+      var fs = files[f.path];
+      var si = fileStatusInfo(fs);
+
+      var tr = document.createElement('tr');
+
+      var tdName = document.createElement('td');
+      tdName.className = 'name';
+      tdName.title = f.path;
+      var nameLink = document.createElement('span');
+      nameLink.className = 'file-link';
+      nameLink.textContent = f.name;
+      nameLink.title = '点击在下方查看该文件的每日扫描结果';
+      nameLink.addEventListener('click', function (file) {
+        return function () { showScanResult(file); };
+      }(f));
+      tdName.appendChild(nameLink);
+      if (fs && fs.note) {
+        var note = document.createElement('div');
+        note.className = 'scan-note';
+        note.textContent = fs.note;
+        tdName.appendChild(note);
+      }
+      if (fs && fs.error) {
+        var err = document.createElement('div');
+        err.className = 'scan-note';
+        err.textContent = fs.error;
+        tdName.appendChild(err);
+      }
+      tr.appendChild(tdName);
+
+      /* 代理检查：勾选后保存到 file_meta，手动检查与每日扫描都会使用 */
+      var tdProxy = document.createElement('td');
+      tdProxy.style.textAlign = 'center';
+      var proxyBox = document.createElement('input');
+      proxyBox.type = 'checkbox';
+      proxyBox.checked = !!f.use_proxy;
+      proxyBox.title = '勾选后该文件在手动检查和每日扫描时通过代理服务器检测';
+      if (proxyCheck && proxyCheck.disabled) {
+        proxyBox.disabled = true;
+        proxyBox.title = '请先在「代理设置」页面配置代理服务器';
+      }
+      proxyBox.addEventListener('change', function (file, box) {
+        return function () { setFileProxy(file, box.checked, box); };
+      }(f, proxyBox));
+      tdProxy.appendChild(proxyBox);
+      tr.appendChild(tdProxy);
+
+      var tdSize = document.createElement('td');
+      tdSize.className = 'num';
+      tdSize.textContent = fmtSize(f.size);
+      tr.appendChild(tdSize);
+
+      var tdStatus = document.createElement('td');
+      var badge = document.createElement('span');
+      badge.className = 'badge ' + si.cls;
+      badge.textContent = si.text;
+      tdStatus.appendChild(badge);
+      tr.appendChild(tdStatus);
+
+      var tdPct = document.createElement('td');
+      var bar = document.createElement('span');
+      bar.className = 'pct';
+      var fill = document.createElement('i');
+      fill.style.width = Math.max(0, Math.min(100, si.pct)) + '%';
+      bar.appendChild(fill);
+      tdPct.appendChild(bar);
+      var pctText = document.createElement('span');
+      pctText.className = 'num';
+      pctText.textContent = si.pct + '%';
+      tdPct.appendChild(pctText);
+      tr.appendChild(tdPct);
+
+      var tdCounts = document.createElement('td');
+      tdCounts.className = 'num';
+      if (fs) {
+        var okSpan = document.createElement('span');
+        okSpan.className = 'scan-ok';
+        okSpan.textContent = fs.ok || 0;
+        var sep = document.createElement('span');
+        sep.textContent = ' / ';
+        var failSpan = document.createElement('span');
+        failSpan.className = 'scan-fail';
+        failSpan.textContent = fs.fail || 0;
+        tdCounts.appendChild(okSpan);
+        tdCounts.appendChild(sep);
+        tdCounts.appendChild(failSpan);
+      } else {
+        tdCounts.textContent = '—';
+      }
+      tr.appendChild(tdCounts);
+
+      var tdTime = document.createElement('td');
+      tdTime.className = 'num';
+      tdTime.textContent = (fs && fs.finished_at) ? fs.finished_at : '—';
+      tr.appendChild(tdTime);
+
+      /* 单个文件检查：选中该文件后按当前「最多检查行数」与代理设置开始检查 */
+      var tdCheck = document.createElement('td');
+      var checkBtn = document.createElement('button');
+      checkBtn.type = 'button';
+      checkBtn.className = 'tiny';
+      checkBtn.textContent = '检查';
+      checkBtn.title = '检查此文件（使用当前「最多检查行数」和该文件的代理设置）';
+      checkBtn.addEventListener('click', function (file, b) {
+        return function () { checkSingleFile(file, b); };
+      }(f, checkBtn));
+      tdCheck.appendChild(checkBtn);
+      tr.appendChild(tdCheck);
+
+      /* 删除该待检查文件（会同时清除其代理设置） */
+      var tdDel = document.createElement('td');
+      var delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'tiny danger';
+      delBtn.textContent = '删除';
+      delBtn.title = '删除 list/pending 中的这个文件';
+      delBtn.addEventListener('click', function (file, b) {
+        return function () { deletePendingFile(file, b); };
+      }(f, delBtn));
+      tdDel.appendChild(delBtn);
+      tr.appendChild(tdDel);
+
+      scanTbody.appendChild(tr);
+    }
+  }
+
+  /* ---------------- 查看单个文件的每日扫描结果 ---------------- */
+  function addScanRow(index, name, url, status, ms, code, note) {
+    if (tbody.querySelector('.empty')) tbody.innerHTML = '';
+    var tr = document.createElement('tr');
+
+    var tdIndex = document.createElement('td');
+    tdIndex.className = 'num';
+    tdIndex.textContent = index;
+    tr.appendChild(tdIndex);
+
+    var tdName = document.createElement('td');
+    tdName.className = 'name';
+    tdName.textContent = name || '';
+    tr.appendChild(tdName);
+
+    var tdUrl = document.createElement('td');
+    tdUrl.className = 'url';
+    if (url) {
+      if (/^https?:\/\//i.test(url)) {
+        var a = document.createElement('a');
+        a.href = url;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.textContent = url;
+        tdUrl.appendChild(a);
+      } else {
+        tdUrl.textContent = url;
+      }
+    } else {
+      tdUrl.textContent = '—';
+    }
+    tr.appendChild(tdUrl);
+
+    var tdStatus = document.createElement('td');
+    if (status === 'ok') {
+      tdStatus.innerHTML = '<span class="badge on">可用</span>';
+    } else if (status === 'fail') {
+      tdStatus.innerHTML = '<span class="badge off">不可用</span>';
+    } else if (status === 'skip') {
+      tdStatus.innerHTML = '<span class="badge skip">跳过</span>';
+    } else {
+      tdStatus.innerHTML = '<span class="badge off">无地址</span>';
+    }
+    tr.appendChild(tdStatus);
+
+    var tdMs = document.createElement('td');
+    tdMs.className = 'num';
+    if (typeof ms === 'number' && (status === 'ok' || status === 'fail')) {
+      tdMs.textContent = ms + ' ms';
+      if (status === 'ok') {
+        tdMs.className += ms < 500 ? ' fast' : (ms < {{ fast_ms }} ? ' mid' : ' slow');
+      }
+    } else {
+      tdMs.textContent = '—';
+    }
+    tr.appendChild(tdMs);
+
+    var tdCode = document.createElement('td');
+    tdCode.className = 'num';
+    tdCode.textContent = code ? code : '';
+    tr.appendChild(tdCode);
+
+    var tdMsg = document.createElement('td');
+    tdMsg.className = 'msg';
+    tdMsg.textContent = note || '';
+    tr.appendChild(tdMsg);
+
+    tbody.appendChild(tr);
+  }
+
+  function showScanResult(f) {
+    if (state.running) {
+      alert('手动检查正在进行，请先停止或等待完成后再查看扫描结果');
+      return;
+    }
+    var fs = (scanState.files || {})[f.path];
+    if (!fs || fs.status !== 'done') {
+      clearTable();
+      state.stats = newStats();
+      updateStats();
+      statEls.saved.textContent = '—';
+      progress.style.width = '0%';
+      statusEl.textContent = fs && fs.status === 'running'
+        ? '「' + f.name + '」正在后台扫描中，完成后可再次点击文件名查看结果。'
+        : '「' + f.name + '」还没有每日扫描结果，可点「立即扫描」或本行「检查」按钮生成。';
+      return;
+    }
+    statusEl.textContent = '正在读取「' + f.name + '」的扫描结果…';
+    post({ action: 'scan_file_result', path: f.path }).then(function (d) {
+      if (!d.ok) throw new Error(d.error || '读取失败');
+      if (!d.result) {
+        clearTable();
+        state.stats = newStats();
+        updateStats();
+        statEls.saved.textContent = '—';
+        progress.style.width = '0%';
+        statusEl.textContent = '「' + f.name + '」的扫描明细不存在（可能是旧版本扫描的结果），请重新扫描。';
+        return;
+      }
+      renderScanResult(f, d.result);
+    }).catch(function (e) {
+      statusEl.textContent = '读取扫描结果失败：' + e.message;
+    });
+  }
+
+  function renderScanResult(f, r) {
+    var lines = r.lines || [];
+    var urlsCount = 0;
+    var ok = 0;
+    var fail = 0;
+    var skipped = 0;
+    var msSum = 0;
+    var msCount = 0;
+    for (var i = 0; i < lines.length; i++) {
+      var us = lines[i].urls || [];
+      for (var j = 0; j < us.length; j++) {
+        urlsCount++;
+        var u = us[j];
+        if (u.status === 'ok') {
+          ok++;
+          if (typeof u.ms === 'number') {
+            msSum += u.ms;
+            msCount++;
+          }
+        } else if (u.status === 'fail') {
+          fail++;
+        } else {
+          skipped++;
+        }
+      }
+    }
+    state.stats = newStats();
+    state.stats.lines = Number(r.total) || lines.length;
+    state.stats.urls = urlsCount;
+    state.stats.ok = ok;
+    state.stats.fail = fail;
+    updateStats();
+    statEls.avg.textContent = msCount ? Math.round(msSum / msCount) + ' ms' : '—';
+    statEls.saved.textContent = '—';
+
+    progress.style.width = '100%';
+
+    clearTable();
+    for (var k = 0; k < lines.length; k++) {
+      var rec = lines[k];
+      var recUrls = rec.urls || [];
+      if (rec.skip) {
+        addScanRow(rec.index, withQuality(rec.name, rec.quality), '', 'skip', null, null, rec.skip);
+        continue;
+      }
+      if (!recUrls.length) {
+        addScanRow(rec.index, withQuality(rec.name, rec.quality), '', 'none', null, null, '');
+        continue;
+      }
+      for (var m = 0; m < recUrls.length; m++) {
+        var uu = recUrls[m];
+        addScanRow(rec.index, m === 0 ? withQuality(rec.name, rec.quality) : '', uu.url, uu.status, uu.ms, uu.http_code, uu.note);
+      }
+    }
+
+    var msg = '每日扫描结果 · ' + f.name + (r.finished_at ? '（完成于 ' + r.finished_at + '）' : '') +
+      ' · 共 ' + state.stats.lines + ' 行 / ' + urlsCount + ' 个地址' +
+      ' · 可用 ' + ok + ' · 不可用 ' + fail + (skipped ? ' · 跳过 ' + skipped : '');
+    if (r.use_proxy) msg += ' · 经代理检测';
+    if (r.truncated) msg += ' · 明细仅保留前 ' + lines.length + ' 行';
+    msg += ' · 结果只读，不写入可用库';
+    statusEl.textContent = msg;
+  }
+
+  /* 保存单个文件的「检测时走代理」设置 */
+  async function setFileProxy(f, checked, box) {
+    box.disabled = true;
+    try {
+      var d = await post({ action: 'file_proxy', path: f.path, use_proxy: checked ? 1 : 0 });
+      if (!d.ok) throw new Error(d.error || '保存失败');
+      f.use_proxy = d.use_proxy ? 1 : 0;
+      box.checked = !!f.use_proxy;
+      /* 当前选中的文件同步「走代理」勾选，下次手动检查立即生效 */
+      if (state.path === f.path && proxyCheck && !proxyCheck.disabled) {
+        proxyCheck.checked = !!f.use_proxy;
+      }
+    } catch (e) {
+      alert('保存文件的代理设置失败：' + e.message);
+      box.checked = !checked;
+    } finally {
+      box.disabled = !!(proxyCheck && proxyCheck.disabled);
+    }
+  }
+
+  /* 检查单个文件：选中文件后复用现有检查流程 */
+  async function checkSingleFile(f, btn) {
+    if (state.running) {
+      alert('已有检查正在进行，请先停止或等待完成');
+      return;
+    }
+    var found = false;
+    for (var i = 0; i < select.options.length; i++) {
+      if (select.options[i].value === f.path) {
+        select.selectedIndex = i;
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      alert('下拉列表中没有该文件，请刷新页面');
+      return;
+    }
+    state.path = f.path;
+    btn.disabled = true;
+    try {
+      await loadInfo();
+      if (proxyCheck && !proxyCheck.disabled) proxyCheck.checked = !!f.use_proxy;
+      await startCheck();
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  /* 删除单个待检查文件 */
+  async function deletePendingFile(f, btn) {
+    if (state.running) {
+      alert('检查进行中，暂不能删除文件');
+      return;
+    }
+    if (!confirm('确定删除文件「' + f.name + '」？')) return;
+    btn.disabled = true;
+    try {
+      var d = await post({ action: 'delete', path: f.path });
+      if (!d.ok) throw new Error(d.error || '删除失败');
+      for (var i = 0; i < PENDING.length; i++) {
+        if (PENDING[i].path === f.path) {
+          PENDING.splice(i, 1);
+          break;
+        }
+      }
+      for (var j = 0; j < select.options.length; j++) {
+        if (select.options[j].value === f.path) {
+          select.remove(j);
+          break;
+        }
+      }
+      if (state.path === f.path) {
+        state.path = '';
+        state.info = null;
+        fileInfo.textContent = '选择文件后显示行数与地址数。';
+        startBtn.disabled = true;
+        deleteBtn.style.display = 'none';
+        clearTable();
+        progress.style.width = '0%';
+        statusEl.textContent = '等待开始。';
+        updateStats();
+        if (select.options.length > 1) {
+          select.selectedIndex = 1;
+          state.path = select.value;
+          loadInfo();
+        }
+      }
+      renderScan();
+    } catch (e) {
+      alert('删除失败：' + e.message);
+      btn.disabled = false;
+    }
+  }
+
+  async function loadScanStatus() {
+    try {
+      var d = await post({ action: 'scan_status' });
+      if (!d.ok) return;
+      scanState = d.state || {};
+      scanLastDate = d.last_date || '';
+      scanRunFlag = !!d.running;
+      renderScan();
+    } catch (e) {
+      // 轮询失败静默处理
+    }
+  }
+
+  scanNowBtn.addEventListener('click', async function () {
+    scanNowBtn.disabled = true;
+    try {
+      var d = await post({ action: 'scan_now' });
+      if (!d.ok) throw new Error(d.error || '启动失败');
+      scanPhase.textContent = d.message || '已启动扫描';
+      setTimeout(loadScanStatus, 800);
+      setTimeout(loadScanStatus, 2500);
+    } catch (e) {
+      alert('启动扫描失败：' + e.message);
+    } finally {
+      setTimeout(function () { scanNowBtn.disabled = false; }, 2500);
+    }
+  });
+
+  scanScheduleBtn.addEventListener('click', async function () {
+    if (!confirm('创建 / 更新 Windows 计划任务「IPTV-Daily-Scan」，每天 04:00 自动检测文件和可用频道？')) return;
+    scanScheduleBtn.disabled = true;
+    try {
+      var d = await post({ action: 'scan_schedule_install' });
+      if (!d.ok) throw new Error(d.error || '创建失败');
+      alert(d.message || '已创建定时扫描任务');
+    } catch (e) {
+      alert('创建定时任务失败：' + e.message);
+    } finally {
+      scanScheduleBtn.disabled = false;
+    }
+  });
+
+  renderScan();
+  loadScanStatus();
+  setInterval(loadScanStatus, 4000);
+
+  state.stats = newStats();
+  if (select.options.length > 1) {
+    select.selectedIndex = 1;
+    state.path = select.value;
+    loadInfo();
+  }
+})();
+</script>
+</body>
+</html>

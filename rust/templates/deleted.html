@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>已删除频道 - IPTV</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #f3f4f6; color: #1f2937;
+    font: 14px/1.5 -apple-system, "Segoe UI", "Microsoft YaHei", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  header {
+    background: #111827; color: #f9fafb; padding: 14px 24px;
+    display: flex; align-items: center; gap: 16px;
+  }
+  header h1 { font-size: 17px; margin: 0; font-weight: 600; }
+  header .spacer { flex: 1; }
+  header a { color: #93c5fd; text-decoration: none; font-size: 13px; }
+  header a:hover { text-decoration: underline; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 60px; }
+  .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 18px; }
+  .card-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+  .card-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
+  .card-head .spacer { flex: 1; }
+  .muted { color: #6b7280; font-size: 12.5px; }
+  .hint { color: #6b7280; font-size: 12px; margin: 0 0 14px; }
+  button {
+    padding: 8px 14px; border: 0; border-radius: 8px; font-size: 13px; cursor: pointer;
+    background: #2563eb; color: #fff; font-family: inherit;
+  }
+  button:hover { background: #1d4ed8; }
+  button.ghost { background: #e5e7eb; color: #374151; }
+  button.ghost:hover { background: #d1d5db; }
+  button.danger { background: #dc2626; }
+  button.danger:hover { background: #b91c1c; }
+  button.tiny { padding: 4px 11px; font-size: 12px; border-radius: 6px; }
+  .msg { font-size: 12.5px; color: #059669; }
+  .msg.err { color: #dc2626; }
+  .item { border: 1px solid #e5e7eb; border-radius: 9px; margin-bottom: 10px; overflow: hidden; }
+  .item-head {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 10px 14px; background: #fafbfc; border-bottom: 1px solid #f1f5f9;
+  }
+  .item-head .cname { font-weight: 600; font-size: 13.5px; }
+  .item-head .spacer { flex: 1; }
+  .tag { font-size: 11.5px; padding: 1px 8px; border-radius: 999px; background: #eef2f7; color: #475569; }
+  .lat { font-size: 11.5px; padding: 1px 8px; border-radius: 999px; background: #fee2e2; color: #991b1b; }
+  .lat.none { background: #e5e7eb; color: #4b5563; }
+  .reason { font-size: 11.5px; color: #b91c1c; }
+  .reason.ok { color: #059669; font-weight: 600; }
+  .time { font-size: 11.5px; color: #9ca3af; }
+  .url-row { display: flex; align-items: flex-start; gap: 10px; padding: 6px 14px; }
+  .url-text { flex: 1; font-size: 12.5px; word-break: break-all; }
+  .url-text a { color: #2563eb; text-decoration: none; }
+  .url-text a:hover { text-decoration: underline; }
+  .url-lat {
+    display: inline-block; margin-left: 6px; vertical-align: middle;
+    font-size: 11.5px; padding: 1px 8px; border-radius: 999px;
+    background: #e5e7eb; color: #4b5563; white-space: nowrap;
+  }
+  .url-lat.fast { background: #d1fae5; color: #065f46; }
+  .url-lat.mid { background: #fef3c7; color: #92400e; }
+  .url-lat.slow { background: #fee2e2; color: #991b1b; }
+  .check-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 8px; }
+  .progress-wrap { height: 6px; background: #e5e7eb; border-radius: 999px; overflow: hidden; margin: 8px 0; }
+  #progress { height: 100%; width: 0; background: #2563eb; transition: width .2s; }
+  #checkStatus { min-height: 18px; margin-bottom: 8px; }
+  .empty { color: #9ca3af; text-align: center; padding: 36px 0; margin: 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>已删除频道</h1>
+  <div class="spacer"></div>
+  <a href="available.php">可用频道管理</a>
+  <a href="index.php">首页播放器</a>
+  <a href="manage.php">列表文件管理</a>
+  <a href="proxy.php">代理设置</a>
+  <a href="logout.php">退出登录</a>
+</header>
+<main>
+  <section class="card">
+    <div class="card-head">
+      <h2>已删除频道</h2>
+      <span id="summary" class="muted"></span>
+      <span class="spacer"></span>
+      <span id="msg" class="msg"></span>
+      <button id="refreshBtn" class="ghost">刷新</button>
+    </div>
+    <p class="hint">
+      在可用频道管理中检查延迟时，超过 {{ threshold }} ms 或所有地址不可用的频道会自动移到这里。
+      打开本页时每天自动检查一次延迟，也可以手动反复检查；<b>检查不会自动恢复频道</b>，检查通过后需点「恢复」手动移回可用频道。彻底删除的频道和地址会加入黑名单，扫描文件时直接跳过。
+    </p>
+    <div class="check-bar">
+      <button id="checkAllBtn">检查全部</button>
+      <button id="stopBtn" class="ghost" disabled>停止</button>
+      <label class="muted" style="display:flex;align-items:center;gap:5px;margin-left:auto">
+        <input type="checkbox" id="autoCheck" checked> 打开页面时自动检查（每天一次）
+      </label>
+    </div>
+    <div class="progress-wrap"><div id="progress"></div></div>
+    <div id="checkStatus" class="muted"></div>
+    <div id="listWrap"><p class="empty">加载中…</p></div>
+  </section>
+</main>
+<script>
+(function () {
+  var listWrap = document.getElementById('listWrap');
+  var summary = document.getElementById('summary');
+  var msg = document.getElementById('msg');
+  var refreshBtn = document.getElementById('refreshBtn');
+  var checkAllBtn = document.getElementById('checkAllBtn');
+  var stopBtn = document.getElementById('stopBtn');
+  var progress = document.getElementById('progress');
+  var checkStatus = document.getElementById('checkStatus');
+  var autoCheck = document.getElementById('autoCheck');
+  var threshold = {{ threshold }};
+
+  var channels = [];
+  var running = false;
+  var stopFlag = false;
+
+  function post(params) {
+    var parts = [];
+    for (var k in params) {
+      if (Object.prototype.hasOwnProperty.call(params, k)) {
+        parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(params[k]));
+      }
+    }
+    return fetch('manage_api.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+      body: parts.join('&')
+    }).then(function (res) {
+      return res.json().catch(function () {
+        throw new Error('服务器返回了无法解析的内容');
+      });
+    });
+  }
+
+  function setMsg(text, isError) {
+    msg.textContent = text || '';
+    msg.className = 'msg' + (isError ? ' err' : '');
+  }
+
+  function reasonText(reason) {
+    if (reason === 'slow') return '延迟超过 ' + threshold + ' ms';
+    if (reason === 'offline') return '所有地址不可用';
+    return '';
+  }
+
+  function latClass(ms) {
+    if (ms === null || typeof ms === 'undefined') return '';
+    if (ms <= 300) return 'fast';
+    if (ms <= threshold) return 'mid';
+    return 'slow';
+  }
+
+  function urlUnavailable(u) {
+    return u.status === 'dead' ||
+      ((u.latency === null || typeof u.latency === 'undefined') && u.checked_at);
+  }
+
+  function urlLatClass(u) {
+    if (urlUnavailable(u)) return 'slow';
+    return latClass(u.latency);
+  }
+
+  function urlLatText(u) {
+    if (urlUnavailable(u)) return '不可用';
+    if (u.latency === null || typeof u.latency === 'undefined') return '未检查';
+    return u.latency + ' ms';
+  }
+
+  function todayStr() {
+    var d = new Date();
+    var m = d.getMonth() + 1;
+    var day = d.getDate();
+    return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day;
+  }
+
+  function checkedToday(ch) {
+    if (!ch.checked_at) return false;
+    return String(ch.checked_at).slice(0, 10) === todayStr();
+  }
+
+  /* 自动检查开关（每天一次） */
+  try {
+    autoCheck.checked = localStorage.getItem('iptv_deleted_auto_check') !== '0';
+  } catch (e) {}
+  autoCheck.addEventListener('change', function () {
+    try {
+      localStorage.setItem('iptv_deleted_auto_check', autoCheck.checked ? '1' : '0');
+    } catch (e) {}
+  });
+
+  function render() {
+    var scrollY = window.scrollY || window.pageYOffset || 0;
+    listWrap.innerHTML = '';
+    summary.textContent = channels.length ? '共 ' + channels.length + ' 个频道' : '';
+    if (!channels.length) {
+      var p = document.createElement('p');
+      p.className = 'empty';
+      p.textContent = '没有已删除的频道。';
+      listWrap.appendChild(p);
+      window.scrollTo(0, scrollY);
+      return;
+    }
+    channels.forEach(function (ch) {
+      var box = document.createElement('div');
+      box.className = 'item';
+
+      var head = document.createElement('div');
+      head.className = 'item-head';
+      var cname = document.createElement('span');
+      cname.className = 'cname';
+      cname.textContent = ch.name;
+
+      var tag = document.createElement('span');
+      tag.className = 'tag';
+      tag.textContent = '分组：' + ch.group;
+
+      var lat = document.createElement('span');
+      lat.className = 'lat' + (ch.latency === null ? ' none' : '');
+      lat.textContent = ch.latency === null ? '无可用延迟' : (ch.latency + ' ms');
+      lat.title = '检查时间：' + (ch.checked_at || '未检查');
+
+      var reason = document.createElement('span');
+      reason.className = 'reason' + (ch.restorable ? ' ok' : '');
+      reason.textContent = ch.restorable ? '检查通过，可手动恢复' : reasonText(ch.reason);
+
+      var time = document.createElement('span');
+      time.className = 'time';
+      time.textContent = ch.checked_at ? '检查于 ' + ch.checked_at : '';
+
+      var spacer = document.createElement('span');
+      spacer.className = 'spacer';
+
+      var checkBtn = document.createElement('button');
+      checkBtn.type = 'button';
+      checkBtn.className = 'ghost tiny';
+      checkBtn.textContent = '检查';
+      checkBtn.addEventListener('click', function () { checkSingle(ch, checkBtn); });
+
+      var restoreBtn = document.createElement('button');
+      restoreBtn.type = 'button';
+      restoreBtn.className = 'tiny';
+      restoreBtn.textContent = '恢复';
+      restoreBtn.addEventListener('click', function () { restore(ch, restoreBtn); });
+
+      var purgeBtn = document.createElement('button');
+      purgeBtn.type = 'button';
+      purgeBtn.className = 'danger tiny';
+      purgeBtn.textContent = '彻底删除';
+      purgeBtn.addEventListener('click', function () { purge(ch, purgeBtn); });
+
+      head.appendChild(cname);
+      head.appendChild(tag);
+      head.appendChild(lat);
+      head.appendChild(reason);
+      head.appendChild(time);
+      head.appendChild(spacer);
+      head.appendChild(checkBtn);
+      head.appendChild(restoreBtn);
+      head.appendChild(purgeBtn);
+      box.appendChild(head);
+
+      (ch.urls || []).forEach(function (u) {
+        var row = document.createElement('div');
+        row.className = 'url-row';
+        var textWrap = document.createElement('span');
+        textWrap.className = 'url-text';
+        var a = document.createElement('a');
+        a.href = u.url;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.textContent = u.url;
+        var uLat = document.createElement('span');
+        uLat.className = 'url-lat ' + urlLatClass(u);
+        uLat.textContent = urlLatText(u);
+        textWrap.appendChild(a);
+        textWrap.appendChild(uLat);
+        row.appendChild(textWrap);
+        box.appendChild(row);
+      });
+
+      listWrap.appendChild(box);
+    });
+    window.scrollTo(0, scrollY);
+  }
+
+  async function load() {
+    try {
+      var d = await post({ action: 'deleted_list' });
+      if (!d.ok) throw new Error(d.error || '加载失败');
+      if (typeof d.threshold === 'number') threshold = d.threshold;
+      channels = d.channels || [];
+      render();
+      maybeAutoCheck();
+    } catch (e) {
+      listWrap.innerHTML = '';
+      var p = document.createElement('p');
+      p.className = 'empty';
+      p.textContent = '加载失败：' + e.message;
+      listWrap.appendChild(p);
+    }
+  }
+
+  function updateChannelInList(channel) {
+    for (var i = 0; i < channels.length; i++) {
+      if (channels[i].id !== channel.id) continue;
+      var target = channels[i];
+      target.latency = channel.latency;
+      target.reason = channel.reason;
+      target.checked_at = channel.checked_at;
+      target.restorable = !!channel.restorable;
+      var map = {};
+      (channel.urls || []).forEach(function (u) { map[u.id] = u; });
+      (target.urls || []).forEach(function (u) {
+        if (map[u.id]) {
+          u.latency = map[u.id].latency;
+          u.status = map[u.id].status;
+        }
+      });
+      return true;
+    }
+    return false;
+  }
+
+  /** 检查结果只更新列表；返回 restorable：检查已通过、等待手动恢复 */
+  function applyCheckResult(channel) {
+    if (!channel) return false;
+    updateChannelInList(channel);
+    return !!channel.restorable;
+  }
+
+  async function checkSingle(ch, btn) {
+    if (running) return;
+    if (btn) btn.disabled = true;
+    try {
+      var d = await post({ action: 'channel_check', channel_id: ch.id });
+      if (!d.ok) throw new Error(d.error || '检查失败');
+      var restorable = applyCheckResult(d.channel);
+      render();
+      if (restorable) {
+        setMsg('「' + ch.name + '」检查通过（' + (d.channel.latency === null ? '延迟未知' : d.channel.latency + ' ms') +
+          '），不会自动恢复，请点「恢复」手动移回可用频道。');
+      } else {
+        setMsg('「' + ch.name + '」仍不可用：' +
+          (d.channel && d.channel.reason ? reasonText(d.channel.reason) : '未通过检查'));
+      }
+    } catch (e) {
+      setMsg('检查失败：' + e.message, true);
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function checkAll(options) {
+    if (running) return;
+    var autoMode = !!(options && options.auto === true);
+    var ids = [];
+    var allCount = 0;
+    for (var i = 0; i < channels.length; i++) {
+      allCount++;
+      if (autoMode && checkedToday(channels[i])) continue;
+      ids.push(channels[i].id);
+    }
+    if (!ids.length) {
+      if (autoMode) {
+        checkStatus.textContent = allCount
+          ? '今天已自动检查过这些频道（每天只自动检查一次），点「检查全部」可手动重新检查。'
+          : '没有已删除的频道。';
+      } else {
+        setMsg('没有可检查的频道', true);
+      }
+      return;
+    }
+
+    running = true;
+    stopFlag = false;
+    checkAllBtn.disabled = true;
+    stopBtn.disabled = false;
+    progress.style.width = '0%';
+    var total = ids.length;
+    var next = 0;
+    var done = 0;
+    var passed = 0;
+    var failed = false;
+    var concurrency = Math.min(4, total);
+
+    async function worker() {
+      while (!stopFlag && next < total) {
+        var channelId = ids[next];
+        next++;
+        try {
+          var d = await post({ action: 'channel_check', channel_id: channelId });
+          if (!d.ok) throw new Error(d.error || '检查失败');
+          if (applyCheckResult(d.channel)) passed++;
+        } catch (e) {
+          if (String(e.message).indexOf('频道不存在') !== -1) {
+            done++;
+            render();
+            continue;
+          }
+          failed = true;
+          stopFlag = true;
+          checkStatus.textContent = '检查出错：' + e.message;
+          return;
+        }
+        done++;
+        render();
+        progress.style.width = Math.round(done / total * 100) + '%';
+        checkStatus.textContent = (autoMode ? '正在自动检查 ' : '正在检查 ') + done + ' / ' + total +
+          ' · 检查通过 ' + passed + ' 个';
+      }
+    }
+
+    var workers = [];
+    for (var w = 0; w < concurrency; w++) {
+      workers.push(worker());
+    }
+    await Promise.all(workers);
+
+    running = false;
+    checkAllBtn.disabled = false;
+    stopBtn.disabled = true;
+    if (failed) return;
+    checkStatus.textContent = (stopFlag ? '已停止：' : (autoMode ? '今天的自动检查完成：' : '检查完成：')) +
+      '共检查 ' + done + ' 个频道，检查通过 ' + passed + ' 个。' +
+      (passed ? '检查通过的频道不会自动恢复，可点「恢复」手动移回可用频道。' : '');
+  }
+
+  /* 自动检查：每个已删除频道每天只自动检查一次 */
+  function maybeAutoCheck() {
+    if (running || !autoCheck.checked) return;
+    if (!channels.length) return;
+    var stale = 0;
+    for (var i = 0; i < channels.length; i++) {
+      if (!checkedToday(channels[i])) stale++;
+    }
+    if (!stale) {
+      checkStatus.textContent = '今天已自动检查过（每个频道每天只自动检查一次），点「检查全部」可手动重新检查。';
+      return;
+    }
+    checkAll({ auto: true });
+  }
+
+  async function restore(ch, btn) {
+    btn.disabled = true;
+    try {
+      var d = await post({ action: 'channel_restore', channel_id: ch.id });
+      if (!d.ok) throw new Error(d.error || '恢复失败');
+      setMsg('已恢复频道「' + ch.name + '」，可在可用频道管理中查看。');
+      await load();
+    } catch (e) {
+      setMsg('恢复失败：' + e.message, true);
+      btn.disabled = false;
+    }
+  }
+
+  async function purge(ch, btn) {
+    if (!confirm('彻底删除频道「' + ch.name + '」及其所有地址？\n此操作不可恢复。')) return;
+    btn.disabled = true;
+    try {
+      var d = await post({ action: 'channel_purge', channel_id: ch.id });
+      if (!d.ok) throw new Error(d.error || '删除失败');
+      setMsg('已彻底删除频道「' + ch.name + '」。');
+      await load();
+    } catch (e) {
+      setMsg('删除失败：' + e.message, true);
+      btn.disabled = false;
+    }
+  }
+
+  refreshBtn.addEventListener('click', load);
+  checkAllBtn.addEventListener('click', function () { checkAll(); });
+  stopBtn.addEventListener('click', function () {
+    stopFlag = true;
+    checkStatus.textContent = '正在停止…';
+  });
+  load();
+})();
+</script>
+</body>
+</html>
