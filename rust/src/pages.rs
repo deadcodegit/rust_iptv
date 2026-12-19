@@ -91,6 +91,43 @@ struct ProxyPage {
     probe_ms: u64,
 }
 
+#[derive(Template)]
+#[template(path = "tvbox.html")]
+struct TvboxPage {
+    has_notice: bool,
+    notice_err: bool,
+    notice: String,
+    running: bool,
+    last_date: String,
+    has_last_date: bool,
+    sources: Vec<TvboxSourceView>,
+    has_sources: bool,
+    entries: Vec<TvboxEntryView>,
+    has_entries: bool,
+    entry_count: usize,
+}
+
+#[derive(Serialize)]
+struct TvboxEntryView {
+    name: String,
+    url: String,
+    latency: String,
+    overseas: bool,
+}
+
+#[derive(Serialize)]
+struct TvboxSourceView {
+    id: i64,
+    name: String,
+    url: String,
+    overseas: bool,
+    status_label: String,
+    status_ok: bool,
+    latency: String,
+    note: String,
+    checked_at: String,
+}
+
 /// 渲染结果统一为 500 文本
 fn render<T: Template>(t: T) -> Response {
     match t.render() {
@@ -441,6 +478,136 @@ pub async fn proxy_save(State(app): State<AppState>, body: axum::body::Bytes) ->
     Redirect::to(&format!(
         "proxy.php?msg={}&type=ok",
         crate::probe::raw_urlencode(&msg)
+    ))
+    .into_response()
+}
+
+/* ---------------- TVBox 源管理 ---------------- */
+
+fn render_tvbox(app: &AppState, notice: String, err: bool) -> Response {
+    let sources = app.db.with(db::tvbox_sources_list).unwrap_or_default();
+    let views: Vec<TvboxSourceView> = sources
+        .into_iter()
+        .map(|s| TvboxSourceView {
+            id: s.id,
+            name: s.name,
+            url: s.url,
+            overseas: s.overseas != 0,
+            status_label: match s.status.as_str() {
+                "ok" => "可用",
+                "fail" => "不可用",
+                _ => "未扫描",
+            }
+            .to_string(),
+            status_ok: s.status == "ok",
+            latency: s.latency.map(|ms| format!("{} ms", ms)).unwrap_or_default(),
+            note: s.note,
+            checked_at: s.checked_at.unwrap_or_default(),
+        })
+        .collect();
+    let entries: Vec<TvboxEntryView> = app
+        .db
+        .with(db::tvbox_entries_list)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|e| TvboxEntryView {
+            name: e.name,
+            url: e.url,
+            latency: e.latency.map(|ms| format!("{} ms", ms)).unwrap_or_default(),
+            overseas: e.overseas != 0,
+        })
+        .collect();
+    let last_date = app
+        .db
+        .with(|c| db::setting_get(c, "tvbox_scan_last_date"))
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    render(TvboxPage {
+        has_notice: !notice.is_empty(),
+        notice_err: err,
+        notice,
+        running: app.tvbox_running.load(std::sync::atomic::Ordering::SeqCst),
+        has_last_date: !last_date.is_empty(),
+        last_date,
+        has_sources: !views.is_empty(),
+        sources: views,
+        has_entries: !entries.is_empty(),
+        entry_count: entries.len(),
+        entries,
+    })
+}
+
+pub async fn tvbox_page(State(app): State<AppState>, Query(q): Query<NoticeQuery>) -> Response {
+    let notice = q.msg.unwrap_or_default();
+    let err = q.kind.as_deref() == Some("err");
+    render_tvbox(&app, notice, err)
+}
+
+pub async fn tvbox_post(State(app): State<AppState>, body: axum::body::Bytes) -> Response {
+    let mut fields: HashMap<String, String> = HashMap::new();
+    for (k, v) in crate::m3u::parse_form_bytes(&body) {
+        fields.insert(k, v);
+    }
+    let op = fields.get("op").map(|s| s.as_str()).unwrap_or("");
+    let (msg, err) = match op {
+        "add" => {
+            let url = fields.get("url").map(|s| s.trim()).unwrap_or("").to_string();
+            let name = fields.get("name").map(|s| s.trim()).unwrap_or("").to_string();
+            let overseas = fields.get("overseas").map(|v| v == "1").unwrap_or(false);
+            if !crate::probe::is_http_url(&url) {
+                ("请填写 http:// 或 https:// 开头的源地址".to_string(), true)
+            } else {
+                match app.db.with(|c| db::tvbox_source_add(c, &name, &url, overseas)) {
+                    Ok(true) => ("已添加 TVBox 源".to_string(), false),
+                    Ok(false) => ("该源地址已存在".to_string(), true),
+                    Err(e) => (format!("保存失败：{}", e), true),
+                }
+            }
+        }
+        "overseas" => {
+            let id = fields
+                .get("id")
+                .and_then(|v| v.parse::<i64>().ok())
+                .unwrap_or(0);
+            let overseas = fields.get("overseas").map(|v| v == "1").unwrap_or(false);
+            match app.db.with(|c| db::tvbox_source_set_overseas(c, id, overseas)) {
+                Ok(true) => (
+                    if overseas {
+                        "已标记为海外源（输出到 tvbox_8.json）".to_string()
+                    } else {
+                        "已取消海外标记（输出到 tvbox.json）".to_string()
+                    },
+                    false,
+                ),
+                Ok(false) => ("源不存在".to_string(), true),
+                Err(e) => (format!("保存失败：{}", e), true),
+            }
+        }
+        "delete" => {
+            let id = fields
+                .get("id")
+                .and_then(|v| v.parse::<i64>().ok())
+                .unwrap_or(0);
+            match app.db.with(|c| db::tvbox_source_delete(c, id)) {
+                Ok(true) => ("已删除 TVBox 源".to_string(), false),
+                Ok(false) => ("源不存在".to_string(), true),
+                Err(e) => (format!("删除失败：{}", e), true),
+            }
+        }
+        "scan" => {
+            if crate::tvbox::request_scan(&app) {
+                ("已开始扫描 TVBox 源".to_string(), false)
+            } else {
+                ("已有 TVBox 扫描正在进行".to_string(), true)
+            }
+        }
+        _ => ("未知操作".to_string(), true),
+    };
+    Redirect::to(&format!(
+        "tvbox.php?msg={}&type={}",
+        crate::probe::raw_urlencode(&msg),
+        if err { "err" } else { "ok" }
     ))
     .into_response()
 }

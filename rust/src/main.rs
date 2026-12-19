@@ -15,6 +15,7 @@ mod pages;
 mod probe;
 mod scan;
 mod stream;
+mod tvbox;
 #[cfg(windows)]
 mod tray;
 
@@ -42,6 +43,8 @@ pub struct AppState {
     pub stream_client: reqwest::Client,
     pub stream_clients: Arc<std::sync::Mutex<HashMap<String, reqwest::Client>>>,
     pub scan_running: Arc<AtomicBool>,
+    pub tvbox_running: Arc<AtomicBool>,
+    pub tvbox_stop: Arc<AtomicBool>,
     pub auth: Arc<auth::Auth>,
 }
 
@@ -157,11 +160,13 @@ async fn main() {
     let scheduler = app.clone();
     tokio::spawn(async move {
         scan::maybe_daily(&scheduler).await;
+        tvbox::maybe_daily(&scheduler).await;
         let mut ticker = tokio::time::interval(Duration::from_secs(1800));
         ticker.tick().await;
         loop {
             ticker.tick().await;
             scan::maybe_daily(&scheduler).await;
+            tvbox::maybe_daily(&scheduler).await;
         }
     });
 
@@ -290,6 +295,8 @@ fn build_state(cfg: Config) -> Result<AppState, String> {
         stream_client,
         stream_clients: Arc::new(std::sync::Mutex::new(HashMap::new())),
         scan_running: Arc::new(AtomicBool::new(false)),
+        tvbox_running: Arc::new(AtomicBool::new(false)),
+        tvbox_stop: Arc::new(AtomicBool::new(false)),
         auth: Arc::new(auth),
     })
 }
@@ -308,6 +315,7 @@ fn build_router(app: &AppState) -> Router {
         .route("/available.php", get(pages::available))
         .route("/deleted.php", get(pages::deleted))
         .route("/proxy.php", get(pages::proxy_page).post(pages::proxy_save))
+        .route("/tvbox.php", get(pages::tvbox_page).post(pages::tvbox_post))
         .route("/manage_api.php", get(api::handle).post(api::handle))
         .route_layer(axum::middleware::from_fn_with_state(
             app.clone(),
@@ -326,6 +334,9 @@ fn build_router(app: &AppState) -> Router {
         .route("/proxy_stream.php", get(stream::handle))
         .route("/relay_stream.php", get(stream::relay_handle))
         .route("/list.php", get(list_php))
+        .route("/tvbox.json", get(tvbox_json))
+        .route("/tvbox_8.json", get(tvbox_8_json))
+        .route("/tvbox_config.php", get(tvbox_config))
         .route("/check.php", get(check_php))
         .merge(admin)
         .nest_service("/assets", assets)
@@ -335,6 +346,45 @@ fn build_router(app: &AppState) -> Router {
 
 async fn not_found() -> Response {
     (StatusCode::NOT_FOUND, "页面不存在").into_response()
+}
+
+/// TVBox 聚合源：把普通源下的可用资源合并为一个可用的 TVBox 配置
+async fn tvbox_json(State(app): State<AppState>) -> Response {
+    let body = tvbox::output_json(&app, false);
+    (
+        [(header::CONTENT_TYPE, "application/json; charset=utf-8")],
+        body,
+    )
+        .into_response()
+}
+
+/// 海外 TVBox 聚合源（标记为海外的源）
+async fn tvbox_8_json(State(app): State<AppState>) -> Response {
+    let body = tvbox::output_json(&app, true);
+    (
+        [(header::CONTENT_TYPE, "application/json; charset=utf-8")],
+        body,
+    )
+        .into_response()
+}
+
+/// 过滤掉不可用资源后的 TVBox 单仓配置
+async fn tvbox_config(
+    State(app): State<AppState>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
+    let id = q
+        .get("id")
+        .and_then(|v| v.parse::<i64>().ok())
+        .unwrap_or(0);
+    match app.db.with(|c| db::tvbox_config_get(c, id)) {
+        Ok(Some(body)) => (
+            [(header::CONTENT_TYPE, "application/json; charset=utf-8")],
+            body,
+        )
+            .into_response(),
+        _ => (StatusCode::NOT_FOUND, "配置不存在").into_response(),
+    }
 }
 
 async fn list_php(

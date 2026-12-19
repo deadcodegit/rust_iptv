@@ -160,7 +160,7 @@
   <a href="manage.php">列表管理</a>
   <a href="available.php">可用频道管理</a>
   <a href="proxy.php">代理设置</a>
-  <a href="list.php">合并列表</a>
+  <a href="tvbox.php">TVBox 源</a>
 </header>
 <div class="layout">
   <aside class="sidebar">
@@ -980,9 +980,12 @@
     var inScope = 0;
     var lastGroup = null;
     var showHeaders = activeGroup === null;
+    var lockedGroup = false;
     for (var i = 0; i < CHANNELS.length; i++) {
       var ch = CHANNELS[i];
       if (activeGroup !== null && ch.group !== activeGroup) continue;
+      /* 未开启海外模式时，海外（代理）分类不显示子频道 */
+      if (ch.proxy && !OVERSEAS) { lockedGroup = true; continue; }
       inScope++;
       if (kw && ch.name.toLowerCase().indexOf(kw) === -1) continue;
       if (showHeaders && ch.group !== lastGroup) {
@@ -1001,13 +1004,6 @@
       nameSpan.textContent = displayName(ch.name);
       nameSpan.title = displayName(ch.name);
       btn.appendChild(nameSpan);
-      if (ch.proxy && !OVERSEAS) {
-        var lockTag = document.createElement('span');
-        lockTag.className = 'chan-lock';
-        lockTag.textContent = '海外';
-        lockTag.title = '该分类经代理播放，需要开启海外模式';
-        btn.appendChild(lockTag);
-      }
       btn.setAttribute('data-index', String(i));
       btn.addEventListener('click', (function (index) {
         return function () { selectChannel(index); };
@@ -1018,7 +1014,8 @@
       var p = document.createElement('p');
       p.className = 'no-result';
       p.textContent = kw ? '没有匹配的频道'
-        : (activeGroup === null ? '暂无频道' : '该分类暂无频道');
+        : (lockedGroup ? '开启海外模式后显示该分类频道'
+          : (activeGroup === null ? '暂无频道' : '该分类暂无频道'));
       listEl.appendChild(p);
     }
     countEl.textContent = '共 ' + inScope + ' 个频道' + (kw ? '，匹配 ' + shown + ' 个' : '');

@@ -65,6 +65,8 @@ async fn dispatch(
         "delete" => action_delete(app, method, p),
         "file_proxy" => action_file_proxy(app, method, p),
         "scan_status" => action_scan_status(app),
+        "tvbox_status" => action_tvbox_status(app),
+        "tvbox_stop" => action_tvbox_stop(app, method),
         "scan_file_result" => action_scan_file_result(app, p),
         "scan_now" => action_scan_now(app, method),
         "scan_schedule_install" => action_scan_schedule_install(app, method),
@@ -394,6 +396,35 @@ fn action_scan_status(app: &AppState) -> ApiResult {
         "state": state,
         "last_date": last,
         "now": scan::now_local(),
+    }))
+}
+
+fn action_tvbox_status(app: &AppState) -> ApiResult {
+    let state = crate::tvbox::read_status(&app.cfg);
+    let running = app
+        .tvbox_running
+        .load(std::sync::atomic::Ordering::SeqCst);
+    let last = app
+        .db
+        .with(|c| db::setting_get(c, "tvbox_scan_last_date"))
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    Ok(json!({
+        "ok": true,
+        "running": running,
+        "state": state,
+        "last_date": last,
+    }))
+}
+
+fn action_tvbox_stop(app: &AppState, method: &Method) -> ApiResult {
+    need_post(method)?;
+    let stopped = crate::tvbox::request_stop(app);
+    Ok(json!({
+        "ok": true,
+        "stopped": stopped,
+        "message": if stopped { "正在停止扫描" } else { "当前没有正在进行的扫描" },
     }))
 }
 

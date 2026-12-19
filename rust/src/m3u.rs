@@ -349,6 +349,10 @@ pub fn build_list_output(groups: &[crate::db::GroupRow], max_per_group: usize) -
         }
         if !block.is_empty() {
             out.push_str(&group.name);
+            // 代理分组在分类名后加标记，方便客户端识别该分类需要代理播放
+            if group.use_proxy != 0 {
+                out.push_str("[代理]");
+            }
             out.push_str(",#genre#\r\n");
             out.push_str(&block);
             out.push_str("\r\n");
@@ -537,6 +541,11 @@ mod tests {
         let one = build_list_output(std::slice::from_ref(&group), 1);
         let lines = one.lines().filter(|l| l.contains(',')).count();
         assert_eq!(lines, 2); // 分组标题 + 1 个频道
+
+        let mut proxied = group.clone();
+        proxied.use_proxy = 1;
+        let text = build_list_output(std::slice::from_ref(&proxied), 0);
+        assert!(text.starts_with("测试[代理],#genre#\r\n"));
     }
 
     #[test]

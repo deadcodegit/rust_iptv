@@ -280,7 +280,7 @@ writers for long operations (all locks are short).
 - `deleted.php`: legacy soft-deleted rows only (new checks never create them); checks
   unchecked channels once per day on page open; restore / purge (purge adds name + URLs to
   the blacklist).
-- `/list.php`: `分组名,#genre#` then `频道名,url1#url2`; `purged` URLs omitted; deleted
+- `/list.php`: `分组名,#genre#` then `频道名,url1#url2`（代理分组输出 `分组名[代理],#genre#`）；`purged` URLs omitted; deleted
   channels never output; UTF-8 plain text with CRLF.
 
 ## Playlist format

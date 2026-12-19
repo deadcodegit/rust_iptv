@@ -207,6 +207,37 @@ fn init_schema(conn: &Connection) -> rusqlite::Result<()> {
             use_proxy INTEGER NOT NULL DEFAULT 0,
             updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
         );
+        CREATE TABLE IF NOT EXISTS tvbox_sources (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL DEFAULT '',
+            url TEXT NOT NULL UNIQUE,
+            overseas INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT '',
+            latency INTEGER,
+            http_code INTEGER NOT NULL DEFAULT 0,
+            note TEXT NOT NULL DEFAULT '',
+            checked_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS tvbox_entries (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            source_id INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            url TEXT NOT NULL,
+            config_id INTEGER NOT NULL DEFAULT 0,
+            latency INTEGER,
+            checked_at TEXT,
+            UNIQUE(source_id, url)
+        );
+        CREATE TABLE IF NOT EXISTS tvbox_configs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            source_id INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            orig_url TEXT NOT NULL,
+            content TEXT NOT NULL,
+            total_resources INTEGER NOT NULL DEFAULT 0,
+            ok_resources INTEGER NOT NULL DEFAULT 0,
+            checked_at TEXT
+        );
         CREATE INDEX IF NOT EXISTS idx_channels_status ON channels(status);
         CREATE INDEX IF NOT EXISTS idx_urls_channel ON urls(channel_id);
         CREATE INDEX IF NOT EXISTS idx_blacklist_type ON blacklist(type);",
@@ -227,6 +258,42 @@ fn init_schema(conn: &Connection) -> rusqlite::Result<()> {
     if !has {
         conn.execute(
             "ALTER TABLE groups ADD COLUMN use_proxy INTEGER NOT NULL DEFAULT 0",
+            [],
+        )?;
+    }
+    // 旧库升级：tvbox_sources.overseas
+    let mut has_overseas = false;
+    {
+        let mut stmt = conn.prepare("PRAGMA table_info(tvbox_sources)")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(1))?;
+        for name in rows {
+            if name? == "overseas" {
+                has_overseas = true;
+                break;
+            }
+        }
+    }
+    if !has_overseas {
+        conn.execute(
+            "ALTER TABLE tvbox_sources ADD COLUMN overseas INTEGER NOT NULL DEFAULT 0",
+            [],
+        )?;
+    }
+    // 旧库升级：tvbox_entries.config_id
+    let mut has_config_id = false;
+    {
+        let mut stmt = conn.prepare("PRAGMA table_info(tvbox_entries)")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(1))?;
+        for name in rows {
+            if name? == "config_id" {
+                has_config_id = true;
+                break;
+            }
+        }
+    }
+    if !has_config_id {
+        conn.execute(
+            "ALTER TABLE tvbox_entries ADD COLUMN config_id INTEGER NOT NULL DEFAULT 0",
             [],
         )?;
     }
@@ -295,6 +362,195 @@ pub fn file_meta_set_proxy(conn: &Connection, path: &str, use_proxy: bool) -> ru
 pub fn file_meta_delete(conn: &Connection, path: &str) -> rusqlite::Result<()> {
     conn.execute("DELETE FROM file_meta WHERE path = ?1", params![path])?;
     Ok(())
+}
+
+/* ---------------- tvbox ---------------- */
+
+#[derive(Serialize, Clone, Debug, Default)]
+pub struct TvboxSource {
+    pub id: i64,
+    pub name: String,
+    pub url: String,
+    pub overseas: i64,
+    pub status: String,
+    pub latency: Option<i64>,
+    pub http_code: i64,
+    pub note: String,
+    pub checked_at: Option<String>,
+}
+
+#[derive(Serialize, Clone, Debug, Default)]
+pub struct TvboxEntry {
+    pub id: i64,
+    pub source_id: i64,
+    pub name: String,
+    pub url: String,
+    /// 过滤后配置的行 id；0 表示直接使用原始地址
+    pub config_id: i64,
+    pub latency: Option<i64>,
+    pub checked_at: Option<String>,
+    /// 所属源是否标记为海外
+    pub overseas: i64,
+}
+
+/// 单次扫描产出的一个可用源条目
+pub struct TvboxNewEntry {
+    pub name: String,
+    pub url: String,
+    pub latency: Option<i64>,
+    /// 过滤掉不可用资源后的配置内容；None 表示未过滤/可直接用原地址
+    pub config_json: Option<String>,
+    pub total_resources: i64,
+    pub ok_resources: i64,
+}
+
+pub fn tvbox_sources_list(conn: &Connection) -> rusqlite::Result<Vec<TvboxSource>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, name, url, overseas, status, latency, http_code, note, checked_at
+         FROM tvbox_sources ORDER BY id",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok(TvboxSource {
+            id: r.get(0)?,
+            name: r.get(1)?,
+            url: r.get(2)?,
+            overseas: r.get(3)?,
+            status: r.get(4)?,
+            latency: r.get(5)?,
+            http_code: r.get(6)?,
+            note: r.get(7)?,
+            checked_at: r.get(8)?,
+        })
+    })?;
+    rows.collect()
+}
+
+pub fn tvbox_entries_list(conn: &Connection) -> rusqlite::Result<Vec<TvboxEntry>> {
+    let mut stmt = conn.prepare(
+        "SELECT e.id, e.source_id, e.name, e.url, e.config_id, e.latency, e.checked_at, s.overseas
+         FROM tvbox_entries e JOIN tvbox_sources s ON s.id = e.source_id
+         ORDER BY e.source_id, e.id",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok(TvboxEntry {
+            id: r.get(0)?,
+            source_id: r.get(1)?,
+            name: r.get(2)?,
+            url: r.get(3)?,
+            config_id: r.get(4)?,
+            latency: r.get(5)?,
+            checked_at: r.get(6)?,
+            overseas: r.get(7)?,
+        })
+    })?;
+    rows.collect()
+}
+
+pub fn tvbox_config_get(conn: &Connection, id: i64) -> rusqlite::Result<Option<String>> {
+    conn.query_row(
+        "SELECT content FROM tvbox_configs WHERE id = ?1",
+        params![id],
+        |r| r.get::<_, String>(0),
+    )
+    .optional()
+}
+
+/// 指定区域（普通/海外）下所有可用源过滤后的配置内容
+pub fn tvbox_region_configs(conn: &Connection, overseas: bool) -> rusqlite::Result<Vec<String>> {
+    let flag = if overseas { 1 } else { 0 };
+    let mut stmt = conn.prepare(
+        "SELECT c.content
+         FROM tvbox_entries e
+         JOIN tvbox_sources s ON s.id = e.source_id
+         JOIN tvbox_configs c ON c.id = e.config_id
+         WHERE s.overseas = ?1 AND e.config_id > 0
+         ORDER BY e.source_id, e.id",
+    )?;
+    let rows = stmt.query_map(params![flag], |r| r.get::<_, String>(0))?;
+    rows.collect()
+}
+
+pub fn tvbox_source_add(
+    conn: &Connection,
+    name: &str,
+    url: &str,
+    overseas: bool,
+) -> rusqlite::Result<bool> {
+    let changed = conn.execute(
+        "INSERT OR IGNORE INTO tvbox_sources(name, url, overseas) VALUES(?1, ?2, ?3)",
+        params![name, url, if overseas { 1 } else { 0 }],
+    )?;
+    Ok(changed > 0)
+}
+
+pub fn tvbox_source_set_overseas(
+    conn: &Connection,
+    id: i64,
+    overseas: bool,
+) -> rusqlite::Result<bool> {
+    let changed = conn.execute(
+        "UPDATE tvbox_sources SET overseas = ?1 WHERE id = ?2",
+        params![if overseas { 1 } else { 0 }, id],
+    )?;
+    Ok(changed > 0)
+}
+
+pub fn tvbox_source_delete(conn: &Connection, id: i64) -> rusqlite::Result<bool> {
+    let tx = conn.unchecked_transaction()?;
+    tx.execute("DELETE FROM tvbox_entries WHERE source_id = ?1", params![id])?;
+    tx.execute("DELETE FROM tvbox_configs WHERE source_id = ?1", params![id])?;
+    let changed = tx.execute("DELETE FROM tvbox_sources WHERE id = ?1", params![id])?;
+    tx.commit()?;
+    Ok(changed > 0)
+}
+
+/// 保存一次源扫描结果，并用新的可用条目替换该源旧条目
+pub fn tvbox_save_scan(
+    conn: &Connection,
+    source_id: i64,
+    status: &str,
+    latency: Option<i64>,
+    http_code: i64,
+    note: &str,
+    entries: &[TvboxNewEntry],
+) -> rusqlite::Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    tx.execute(
+        "UPDATE tvbox_sources
+         SET status = ?1, latency = ?2, http_code = ?3, note = ?4, checked_at = datetime('now','localtime')
+         WHERE id = ?5",
+        params![status, latency, http_code, note, source_id],
+    )?;
+    tx.execute("DELETE FROM tvbox_entries WHERE source_id = ?1", params![source_id])?;
+    tx.execute("DELETE FROM tvbox_configs WHERE source_id = ?1", params![source_id])?;
+    let mut config_stmt = tx.prepare(
+        "INSERT INTO tvbox_configs(source_id, name, orig_url, content, total_resources, ok_resources, checked_at)
+         VALUES(?1, ?2, ?3, ?4, ?5, ?6, datetime('now','localtime'))",
+    )?;
+    let mut stmt = tx.prepare(
+        "INSERT OR IGNORE INTO tvbox_entries(source_id, name, url, config_id, latency, checked_at)
+         VALUES(?1, ?2, ?3, ?4, ?5, datetime('now','localtime'))",
+    )?;
+    for e in entries {
+        let config_id = match &e.config_json {
+            Some(content) => {
+                config_stmt.execute(params![
+                    source_id,
+                    e.name,
+                    e.url,
+                    content,
+                    e.total_resources,
+                    e.ok_resources
+                ])?;
+                tx.last_insert_rowid()
+            }
+            None => 0,
+        };
+        stmt.execute(params![source_id, e.name, e.url, config_id, e.latency])?;
+    }
+    drop(stmt);
+    drop(config_stmt);
+    tx.commit()
 }
 
 /* ---------------- groups ---------------- */

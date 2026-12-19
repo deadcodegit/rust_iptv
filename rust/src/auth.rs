@@ -181,7 +181,9 @@ pub fn safe_next(raw: Option<&str>) -> String {
     }
     let path = v.split('?').next().unwrap_or("");
     match path {
-        "/manage.php" | "/available.php" | "/deleted.php" | "/proxy.php" => v.to_string(),
+        "/manage.php" | "/available.php" | "/deleted.php" | "/proxy.php" | "/tvbox.php" => {
+            v.to_string()
+        }
         _ => fallback,
     }
 }
@@ -457,6 +459,7 @@ mod tests {
         assert_eq!(safe_next(Some("/available.php")), "/available.php");
         assert_eq!(safe_next(Some("/proxy.php")), "/proxy.php");
         assert_eq!(safe_next(Some("/deleted.php")), "/deleted.php");
+        assert_eq!(safe_next(Some("/tvbox.php")), "/tvbox.php");
         assert_eq!(safe_next(Some("https://evil.example/")), "manage.php");
         assert_eq!(safe_next(Some("//evil.example/")), "manage.php");
         assert_eq!(safe_next(Some("/list.php")), "manage.php");

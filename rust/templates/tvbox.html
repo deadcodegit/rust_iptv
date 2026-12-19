@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TVBox 源管理 - IPTV</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #f3f4f6; color: #1f2937;
+    font: 14px/1.5 -apple-system, "Segoe UI", "Microsoft YaHei", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  header {
+    background: #111827; color: #f9fafb; padding: 14px 24px;
+    display: flex; align-items: center; gap: 16px;
+  }
+  header h1 { font-size: 17px; margin: 0; font-weight: 600; }
+  header .spacer { flex: 1; }
+  header a { color: #93c5fd; text-decoration: none; font-size: 13px; }
+  header a:hover { text-decoration: underline; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 60px; }
+  .notice { padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; font-size: 13px; }
+  .notice.ok { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+  .notice.err { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+  .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 18px; margin-bottom: 16px; }
+  .card h2 { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  input[type=text] {
+    padding: 9px 11px; border: 1px solid #d1d5db; border-radius: 8px;
+    font-size: 13px; font-family: inherit; color: #1f2937; background: #fff;
+  }
+  input[type=text]:focus { outline: none; border-color: #2563eb; }
+  button {
+    padding: 9px 16px; border: 0; border-radius: 8px; font-size: 13px; cursor: pointer;
+    background: #2563eb; color: #fff; font-family: inherit;
+  }
+  button:hover { background: #1d4ed8; }
+  button:disabled { background: #9ca3af; cursor: not-allowed; }
+  button.ghost { background: #e5e7eb; color: #374151; }
+  button.ghost:hover { background: #d1d5db; }
+  button.danger { background: #dc2626; }
+  button.danger:hover { background: #b91c1c; }
+  button.tiny { padding: 4px 10px; font-size: 12px; border-radius: 6px; }
+  .hint { color: #6b7280; font-size: 12px; margin: 10px 0 0; }
+  code { background: #f3f4f6; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+  .table-wrap { overflow-x: auto; border: 1px solid #e5e7eb; border-radius: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { text-align: left; padding: 9px 10px; border-bottom: 1px solid #e5e7eb; background: #f9fafb; color: #374151; }
+  td { padding: 7px 10px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
+  td.url { word-break: break-all; max-width: 480px; }
+  td.url a { color: #2563eb; text-decoration: none; }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; white-space: nowrap; }
+  .badge.on { background: #d1fae5; color: #065f46; }
+  .badge.off { background: #fee2e2; color: #991b1b; }
+  .badge.skip { background: #e5e7eb; color: #374151; }
+  .empty { color: #9ca3af; text-align: center; padding: 22px 0; }
+  .meta { color: #6b7280; font-size: 12.5px; }
+  .progress-wrap { height: 8px; background: #e5e7eb; border-radius: 999px; overflow: hidden; margin: 12px 0 8px; }
+  #scanBar { height: 100%; width: 0; background: #2563eb; transition: width .2s; }
+  #scanProgress { margin-bottom: 12px; }
+  .opt { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: #374151; cursor: pointer; }
+  .opt input { margin: 0; cursor: pointer; }
+</style>
+</head>
+<body>
+<header>
+  <h1>TVBox 源管理</h1>
+  <div class="spacer"></div>
+  <a href="index.php">首页播放器</a>
+  <a href="manage.php">列表文件管理</a>
+  <a href="available.php">可用频道管理</a>
+  <a href="deleted.php">已删除频道</a>
+  <a href="proxy.php">代理设置</a>
+  <a href="logout.php">退出登录</a>
+</header>
+<main>
+{% if has_notice %}
+  <div class="notice {% if notice_err %}err{% else %}ok{% endif %}">{{ notice }}</div>
+{% endif %}
+
+  <section class="card">
+    <h2>添加 TVBox 源</h2>
+    <form action="tvbox.php" method="post" class="row">
+      <input type="hidden" name="op" value="add">
+      <input type="text" name="name" placeholder="名称（可选）" maxlength="80" style="width:180px">
+      <input type="text" name="url" placeholder="https://example.com/tvbox.json 或多仓地址" required style="flex:1;min-width:260px">
+      <label class="opt" title="勾选后该源输出到 tvbox_8.json，否则输出到 tvbox.json">
+        <input type="checkbox" name="overseas" value="1"> 海外
+      </label>
+      <button type="submit">添加</button>
+    </form>
+    <p class="hint">
+      支持 TVBox 单仓配置（含 <code>sites</code> / <code>lives</code>）和多仓列表（<code>urls</code> 数组），扫描时会递归解析出可用的源和子源；
+      单仓配置会继续探测其 <code>sites</code> / <code>lives</code> 下的资源地址，过滤掉不可用的资源，并把多个源下可用的资源重新组合成一个可用的 TVBox 源；源下无资源或资源全部不可用则判定为不可用源。
+      源地址若带 GitHub 加速前缀，加速地址请求失败时会自动改用原始 GitHub 地址并通过 <a href="proxy.php" style="color:#2563eb">代理设置</a> 中配置的代理重试。
+      每天 8:00 自动扫描一次。
+    </p>
+  </section>
+
+  <section class="card">
+    <h2>已管理的源</h2>
+    <div class="row" style="margin-bottom:12px">
+      <form action="tvbox.php" method="post" style="display:inline">
+        <input type="hidden" name="op" value="scan">
+        <button type="submit" id="scanBtn"{% if running %} disabled{% endif %}>{% if running %}扫描中…{% else %}立即扫描{% endif %}</button>
+      </form>
+      <button type="button" id="stopBtn" class="danger" style="display:none">停止扫描</button>
+      <span class="meta">上次定时扫描：{% if has_last_date %}{{ last_date }}{% else %}从未{% endif %}</span>
+      <span class="meta">输出地址：<a href="tvbox.json" target="_blank" style="color:#2563eb">tvbox.json</a></span>
+    </div>
+    <div id="scanProgress" style="display:none">
+      <div class="progress-wrap"><div id="scanBar"></div></div>
+      <div id="scanText" class="meta"></div>
+    </div>
+{% if has_sources %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>名称</th><th>地址</th><th>海外</th><th>进度</th><th>状态</th><th>延迟</th><th>说明</th><th>检查时间</th><th></th></tr>
+        </thead>
+        <tbody>
+{% for s in sources %}
+          <tr>
+            <td>{{ s.name }}</td>
+            <td class="url">{{ s.url }}</td>
+            <td>
+              <form action="tvbox.php" method="post">
+                <input type="hidden" name="op" value="overseas">
+                <input type="hidden" name="id" value="{{ s.id }}">
+                <input type="checkbox" name="overseas" value="1"{% if s.overseas %} checked{% endif %} onchange="this.form.submit()" title="海外源输出到 tvbox_8.json">
+              </form>
+            </td>
+            <td id="srcPct-{{ s.id }}">—</td>
+            <td><span class="badge {% if s.status_ok %}on{% else %}off{% endif %}">{{ s.status_label }}</span></td>
+            <td>{{ s.latency }}</td>
+            <td>{{ s.note }}</td>
+            <td>{{ s.checked_at }}</td>
+            <td>
+              <form action="tvbox.php" method="post" style="display:inline">
+                <input type="hidden" name="op" value="delete">
+                <input type="hidden" name="id" value="{{ s.id }}">
+                <button type="submit" class="danger tiny">删除</button>
+              </form>
+            </td>
+          </tr>
+{% endfor %}
+        </tbody>
+      </table>
+    </div>
+{% else %}
+    <div class="empty">还没有添加 TVBox 源</div>
+{% endif %}
+  </section>
+
+  <section class="card">
+    <h2>可用源列表（{{ entry_count }}）</h2>
+    <p class="hint" style="margin:0 0 10px">
+      普通输出：<a href="tvbox.json" target="_blank" style="color:#2563eb">tvbox.json</a> ·
+      海外输出：<a href="tvbox_8.json" target="_blank" style="color:#2563eb">tvbox_8.json</a>
+    </p>
+{% if has_entries %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>名称</th><th>地址</th><th>海外</th><th>延迟</th></tr>
+        </thead>
+        <tbody>
+{% for e in entries %}
+          <tr>
+            <td>{{ e.name }}</td>
+            <td class="url"><a href="{{ e.url }}" target="_blank" rel="noopener">{{ e.url }}</a></td>
+            <td>{% if e.overseas %}<span class="badge skip">海外</span>{% endif %}</td>
+            <td>{{ e.latency }}</td>
+          </tr>
+{% endfor %}
+        </tbody>
+      </table>
+    </div>
+{% else %}
+    <div class="empty">暂无可用源，添加源并扫描后会显示在这里</div>
+{% endif %}
+  </section>
+</main>
+<script>
+(function () {
+  var running = {% if running %}true{% else %}false{% endif %};
+  var sawRunning = running;
+  var box = document.getElementById('scanProgress');
+  var bar = document.getElementById('scanBar');
+  var text = document.getElementById('scanText');
+  var stopBtn = document.getElementById('stopBtn');
+  var scanBtn = document.getElementById('scanBtn');
+  if (running) {
+    box.style.display = 'block';
+    stopBtn.style.display = 'inline-block';
+  }
+  function applyItems(s) {
+    var items = s.items || {};
+    Object.keys(items).forEach(function (id) {
+      var el = document.getElementById('srcPct-' + id);
+      if (!el) return;
+      var it = items[id] || {};
+      if (it.state === 'running') {
+        el.textContent = (it.percent || 0) + '%';
+      } else if (it.state === 'ok' || it.state === 'fail') {
+        el.textContent = '100%';
+      } else if (it.state === 'stopped') {
+        el.textContent = (it.percent || 0) + '%（已停止）';
+      } else if (it.state === 'queued') {
+        el.textContent = '排队中';
+      }
+    });
+  }
+  stopBtn.addEventListener('click', function () {
+    stopBtn.disabled = true;
+    stopBtn.textContent = '正在停止…';
+    fetch('manage_api.php', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+      body: 'action=tvbox_stop'
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d.ok) throw new Error(d.error || '停止失败');
+    }).catch(function (e) {
+      stopBtn.disabled = false;
+      stopBtn.textContent = '停止扫描';
+      text.textContent = e.message;
+    });
+  });
+  function poll() {
+    fetch('manage_api.php?action=tvbox_status', { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d.ok) return;
+        var s = d.state || {};
+        applyItems(s);
+        if (d.running) {
+          sawRunning = true;
+          box.style.display = 'block';
+          stopBtn.style.display = 'inline-block';
+          if (scanBtn) scanBtn.disabled = true;
+          var total = s.total || 0, done = s.done || 0;
+          var curTotal = s.current_total || 0, curDone = s.current_done || 0;
+          var frac = done + (curTotal > 0 ? Math.min(curDone / curTotal, 1) : 0);
+          var pct = total > 0 ? Math.round(frac * 100 / total) : 0;
+          bar.style.width = Math.max(0, Math.min(100, pct)) + '%';
+          var msg = '扫描中 ' + done + '/' + total + ' 个源 · 已找到可用 ' + (s.found || 0) + ' 个';
+          if (s.current) msg += ' · 当前：' + s.current + (curTotal > 0 ? '（' + curDone + '/' + curTotal + '）' : '');
+          text.textContent = msg;
+          setTimeout(poll, 1000);
+        } else if (sawRunning) {
+          box.style.display = 'block';
+          if (s.stopped) {
+            text.textContent = '扫描已停止，正在刷新…';
+          } else {
+            bar.style.width = '100%';
+            text.textContent = '扫描完成，正在刷新…';
+          }
+          setTimeout(function () { location.reload(); }, 800);
+        }
+      })
+      .catch(function () { setTimeout(poll, 3000); });
+  }
+  poll();
+})();
+</script>
+</body>
+</html>
